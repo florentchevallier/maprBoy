@@ -51,7 +51,7 @@ body.step2 .layout{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}   /* st
 .step .num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--line);color:var(--ink);font-size:12px;font-weight:800}
 .step.on{background:var(--ink);color:var(--card);border-color:var(--ink)}.step.on .num{background:var(--accent);color:#fff}
 .steps .arrow{color:var(--mute)}
-.gear{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:10px}
+.gear[hidden]{display:none}.gear{font-size:20px;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:10px}
 #setDlg{width:min(720px,94vw);padding:18px 20px}
 #setDlg::backdrop{background:rgba(0,0,0,.38)}
 /* the title and its close button stay at the top while the settings scroll */
@@ -258,7 +258,7 @@ tr.rgrp.folded .gsum{display:inline}
   <div class="seg" id="modeSeg" title="Pro shows more options. Each section can also be set to Simple or Pro on its own.">
     <button data-mode="simple">Simple</button><button data-mode="pro">Pro</button>
   </div>
-  <button type="button" class="gear" id="btnGear" aria-label="Folders and settings" title="Folders and settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <button type="button" class="gear" id="btnGear" aria-label="Folders and settings" title="Folders and settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button type="button" class="gear" id="btnRestart" title="Restart: the program starts again with the code as it is now (development copy)" hidden>🔄</button><button type="button" class="gear" id="btnQuit2" title="Quit maprBoy">🛑</button>
 </header>
 <main class="layout">
 <div class="envs">
@@ -1864,6 +1864,17 @@ $('[data-path="check_updates"]').addEventListener("change", ev => {      // the 
 $("#btnUpdCheck").onclick = async () => { $("#updStatus").textContent = "Checking…"; await checkUpdate(true); };
 
 // ---------- quit: the program behind the page stops (its window says so)
+$("#btnRestart").onclick = async () => {
+  try { await api("/api/restart", {}); } catch (e) { if (!(e instanceof TypeError)) { alert(e.message); return; } }
+  document.body.insertAdjacentHTML("beforeend", '<div style="position:fixed;inset:0;background:#0008;color:#fff;display:flex;align-items:center;justify-content:center;font:20px system-ui;z-index:9999">Restarting…</div>');
+  const t0 = Date.now(), wait = async () => {                  // the server is back when it answers again
+    await new Promise(r => setTimeout(r, 800));
+    try { const r = await fetch("/api/state"); if (r.ok) return location.reload(); } catch (e) { /* not yet */ }
+    if (Date.now() - t0 < 60000) wait(); else alert("maprBoy did not start again: look at its Terminal window.");
+  };
+  wait();
+};
+$("#btnQuit2").onclick = () => $("#btnQuit").onclick();
 $("#btnQuit").onclick = async () => {
   if (ST && ST.job && ST.job.status === "running" && !confirm("A run is going on: stop it and quit maprBoy?")) return;
   try { await api("/api/quit", {}); } catch (e) { /* stopped before answering */ }
@@ -2523,6 +2534,7 @@ async function refresh(keepMap) {
   const tiles = S.tiles.map(t => { const p = String(t).split("/").map(Number); return p.length === 2 && p.every(Number.isInteger) ? wrapTile(p).join("/") : t; });
   if (tiles.join() !== S.tiles.join()) { S.tiles = [...new Set(tiles)]; scheduleSave(false); }   // tiles clicked before the fix
   renderInputs(); renderDevice(); renderActivity(); renderExports(); renderDerived(); renderEnv(); renderOrganise();
+  $("#btnRestart").hidden = !ST.dev_copy;
   if (!keepMap) { renderOsm().catch(() => {}); renderContour(); }
   renderPois();
 }

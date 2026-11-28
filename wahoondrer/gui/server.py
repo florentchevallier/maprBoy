@@ -4,6 +4,7 @@ import mimetypes
 import os
 import re
 import subprocess
+import sys
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -71,6 +72,7 @@ def state(s):
             "activities": sorted({i["activity"] for i in infos if i.get("activity")}),
             "pending": sum(1 for i in infos if i.get("pending")),
             "squadrats": sq, "squadrats_used": chosen["name"] if chosen else "",
+            "dev_copy": update.current() is None,
             "archived": organise.last(), "archive_count": len(organise.archived_exports(s["folders"]["wandrer"])),
             "squadrats_unused": len(organise.unused_squadrats(sq, s["squadrats"]["file"])),
             "scan": SCANNER.status(), "job": JOB.snapshot(0), "env": jobs.check_environment(),
@@ -393,13 +395,21 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/quit":
                 quit_server()
                 return self._send(200, {"ok": True})
+            if path == "/api/restart":                # 🔄 of a development copy: the same program with the code as it is now
+                if update.current() is not None:
+                    raise jobs.SettingsError("Restart is for a development copy only.")
+                if JOB.running():
+                    raise jobs.SettingsError("A run is going on: wait for it to end.")
+                _RESTART[:] = [True]
+                quit_server()
+                return self._send(200, {"ok": True})
             if path == "/api/scan":
                 s = settings.load()
                 folder = s["folders"]["wandrer"]
-                tidy = (lambda: organise.archive_covered(os.path.expanduser(folder), scan.scan_wandrer(folder),
-                                                         keep=s.get("organise_keep") or [])) \
+                tidy = (lambda: JOB.running() or organise.archive_covered(           # never under a run
+                    os.path.expanduser(folder), scan.scan_wandrer(folder), keep=s.get("organise_keep") or [])) \
                     if s.get("organise_exports", True) and folder else None
-                started = SCANNER.start(folder, s["geocode"], after=tidy)
+                started = SCANNER.start(folder, s["geocode"], after=tidy, may_move=lambda: not JOB.running())
                 return self._send(200, {"started": started})
             if path == "/api/archive":                # the note after an automatic move: ok / undo / undo and never again
                 if body.get("action") == "ok":
@@ -622,6 +632,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 _SERVER = []          # the running server, for "Quit maprBoy"
+_RESTART = []         # set by "Restart" (a development copy): the program starts again once the server has stopped
 _GARMIN_SEEN = {}     # the last answer of garmin_status()
 
 
@@ -678,3 +689,7 @@ def serve(port=8765, open_browser=True):
         JOB.cancel()
         DOWNLOADER.cancel()
         srv.server_close()
+    if _RESTART:                                       # same Python, same script, same port, no new browser tab
+        args = [a for a in sys.argv if a != "--no-browser"] + ["--no-browser"]
+        print("\nRestarting with the code as it is now ...", flush=True)
+        os.execv(sys.executable, [sys.executable] + args)

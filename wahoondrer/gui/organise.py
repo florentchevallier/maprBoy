@@ -55,7 +55,13 @@ def _free(folder, name):
 def archive_covered(folder, infos, keep=()):
     """Move the covered exports of `folder` to folder/archive/, except the file names in `keep` (put back by the
     user with Cancel: never moved again). Returns the moves (kept for undo())."""
-    pairs = [(o, n) for o, n in covered(infos) if o["name"] not in set(keep)]
+    from .scan import export_file_name
+    keep = set(keep)
+
+    def kept(o):           # also under its name before its town was added to it (scan.add_town)
+        townless = export_file_name(o.get("timestamp"), "", o.get("activity"), os.path.splitext(o["name"])[1])
+        return o["name"] in keep or (bool(o.get("timestamp")) and townless in keep)
+    pairs = [(o, n) for o, n in covered(infos) if not kept(o)]
     moved = []
     if pairs:
         dest = os.path.join(folder, ARCHIVE)

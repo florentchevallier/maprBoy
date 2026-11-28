@@ -127,6 +127,16 @@ def scan_wandrer(folder):
 # ------------------------------------------------------- place names
 _last_request = [0.0]
 _offline_until = [0.0]     # after a failed lookup, do not try again for a while
+# Nominatim allows one request a second. The town of a dropped export and those of the background reading were asked
+# from two threads at once: a refused request stopped the lookups for 10 minutes and the dropped file was named
+# without its town (seen in November 2026). Requests now wait for each other.
+_nominatim = threading.Lock()
+
+
+def known_place(lon, lat):
+    """The town already found for this point (no request), or None when it was never looked up."""
+    with _lock:
+        return _data()["places"].get(f"{lat:.2f},{lon:.2f}")
 
 
 def lookup_place(lon, lat):
@@ -135,21 +145,26 @@ def lookup_place(lon, lat):
     with _lock:
         if key in _data()["places"]:
             return _data()["places"][key]
-    if time.time() < _offline_until[0]:
-        return None
-    wait = 1.1 - (time.time() - _last_request[0])
-    if wait > 0:
-        time.sleep(wait)
-    _last_request[0] = time.time()
-    url = "https://nominatim.openstreetmap.org/reverse?" + urllib.parse.urlencode(
-        {"format": "jsonv2", "zoom": 10, "accept-language": "en", "lat": lat, "lon": lon})
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=6) as r:
-            addr = json.load(r).get("address", {})
-    except Exception:
-        _offline_until[0] = time.time() + 600     # offline or refused: retry in 10 minutes
-        return None
+    with _nominatim:
+        with _lock:                               # found by the other thread while this one waited
+            if key in _data()["places"]:
+                return _data()["places"][key]
+        if time.time() < _offline_until[0]:
+            return None
+        wait = 1.1 - (time.time() - _last_request[0])
+        if wait > 0:
+            time.sleep(wait)
+        url = "https://nominatim.openstreetmap.org/reverse?" + urllib.parse.urlencode(
+            {"format": "jsonv2", "zoom": 10, "accept-language": "en", "lat": lat, "lon": lon})
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=6) as r:
+                addr = json.load(r).get("address", {})
+        except Exception:
+            _offline_until[0] = time.time() + 600     # offline or refused: retry in 10 minutes
+            return None
+        finally:
+            _last_request[0] = time.time()
     name = next((addr[k] for k in ("city", "town", "village", "municipality", "county", "state")
                  if addr.get(k)), None)
     with _lock:
@@ -170,20 +185,21 @@ class Scanner:
         with self.lock:
             return dict(self._state)
 
-    def start(self, folder, geocode=True, after=None):
-        """after(): called once the exports are read (before the town names are looked up)."""
+    def start(self, folder, geocode=True, after=None, may_move=lambda: True):
+        """after(): called once the exports are read (before the town names are looked up). may_move(): False while
+        a run reads the exports, so that no file is renamed under it."""
         with self.lock:
             if self._state["running"]:
                 return False
             self._state = {"running": True, "done": 0, "total": 0, "current": "", "phase": "reading"}
-        threading.Thread(target=self._run, args=(folder, geocode, after), daemon=True).start()
+        threading.Thread(target=self._run, args=(folder, geocode, after, may_move), daemon=True).start()
         return True
 
     def _set(self, **kw):
         with self.lock:
             self._state.update(kw)
 
-    def _run(self, folder, geocode, after=None):
+    def _run(self, folder, geocode, after=None, may_move=lambda: True):
         try:
             files = _files(folder, (".kmz", ".kml"))
             pending = [p for p in files if cached_info(p) is None]
@@ -198,6 +214,15 @@ class Scanner:
                 except Exception:          # tidying the folder must never stop the reading
                     pass
                 files = _files(folder, (".kmz", ".kml"))
+            if not geocode:                       # lookup off: only the towns already known (no request)
+                for p in files:
+                    info = cached_info(p)
+                    if info and info.get("hub") and info.get("place") is None:
+                        place = known_place(*info["hub"])
+                        if place is not None:
+                            with _lock:
+                                info["place"] = place
+                                _save()
             if geocode:
                 todo = [cached_info(p) for p in files]
                 todo = [i for i in todo if i and i.get("hub") and i.get("place") is None]
@@ -213,6 +238,13 @@ class Scanner:
                             info["place"] = place
                             _save()
                 self._set(done=len(todo), current="")
+            for p in _files(folder, (".kmz", ".kml")):            # dropped while the town was not known
+                info = cached_info(p)
+                if info and may_move():
+                    try:
+                        add_town(info)
+                    except OSError:
+                        pass
         finally:
             self._set(running=False, phase="")
 
@@ -254,6 +286,31 @@ def same_file_in(folder, path, exts):
     return None
 
 
+def add_town(info):
+    """A dropped export named before its town was known (wandrer-<date>-<type>.kmz, see export_file_name) gets the
+    town in its name once it is found; its cached reading follows it. Returns the new path, or None."""
+    p, place = info.get("path") or "", info.get("place")
+    if not place or not os.path.isfile(p):
+        return None
+    folder, base = os.path.split(p)
+    ext = os.path.splitext(base)[1]
+    if not info.get("timestamp") or base != export_file_name(info["timestamp"], "", info.get("activity"), ext):
+        return None
+    name = export_file_name(info["timestamp"], place, info.get("activity"), ext)
+    if name == base:                                   # a town without Latin letters: nothing to add
+        return None
+    new = os.path.join(folder, free_name(folder, name))
+    old_key = _key(p)
+    os.rename(p, new)
+    with _lock:
+        entry = _data()["exports"].pop(old_key, None)
+        if entry is not None:
+            entry.update(path=new, name=os.path.basename(new))
+            _data()["exports"][_key(new)] = entry
+            _save()
+    return new
+
+
 def name_dropped_export(path, geocode):
     """The name a dropped Wandrer export gets (see export_file_name); its original name when it cannot be read."""
     try:
@@ -262,8 +319,8 @@ def name_dropped_export(path, geocode):
         return None
     place = ""
     hub = _hub(exp) if exp.segments else None
-    if hub and geocode:
-        place = lookup_place(*hub) or ""
+    if hub:          # a town already known is used even when the online lookup is off: it needs no request
+        place = (lookup_place(*hub) if geocode else known_place(*hub)) or ""
     return export_file_name(exp.timestamp, place, exp.activity, os.path.splitext(path)[1])
 
 

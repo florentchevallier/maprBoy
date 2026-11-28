@@ -199,3 +199,47 @@ class SeaTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SplitterTest(unittest.TestCase):
+    """splitter, installed next to mkgmap, cuts the tiles by the amount of data; without it, the grid is used."""
+    def test_found_next_to_mkgmap(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            for d in ("mkgmap-r4924", "splitter-r654"):
+                os.makedirs(os.path.join(tmp, d))
+            mk, sp = os.path.join(tmp, "mkgmap-r4924", "mkgmap.jar"), os.path.join(tmp, "splitter-r654", "splitter.jar")
+            open(mk, "w").close()
+            self.assertIsNone(tiling.find_splitter(mk))
+            open(sp, "w").close()
+            self.assertEqual(tiling.find_splitter(mk), sp)
+            self.assertIsNone(tiling.find_splitter(""))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_grid_without_splitter(self):
+        seen, said = [], []
+        real = tiling.split
+        tiling.split = lambda path, bbox, work, prefix="tile": seen.append(path) or ["c0"]
+        try:
+            self.assertEqual(tiling.cut("a.osm", (11.35, 48.10, 11.70, 48.16), "w", log=said.append), ["c0"])
+        finally:
+            tiling.split = real
+        self.assertEqual(seen, ["a.osm"])
+        self.assertIn("splitter not found", said[0])
+
+    @unittest.skipUnless(os.environ.get("SPLITTER_JAR") and shutil.which("java"), "needs SPLITTER_JAR and Java")
+    def test_splitter_names_the_tiles_from_mapname(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            osm = os.path.join(tmp, "w.osm")
+            with open(osm, "w") as f:
+                f.write('<?xml version="1.0"?><osm version="0.6">'
+                        '<node id="50000000000" version="1" lat="48.13" lon="11.45"/>'
+                        '<node id="50000000001" version="1" lat="48.13" lon="11.46"/>'
+                        '<way id="50000000002" version="1"><nd ref="50000000000"/><nd ref="50000000001"/>'
+                        '<tag k="wandrer" v="unvisited"/></way></osm>')
+            cells = tiling.split_by_content(osm, tmp, os.environ["SPLITTER_JAR"], "12345001")
+            self.assertEqual([os.path.basename(c) for c in cells], ["12345001.osm.pbf"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)

@@ -359,13 +359,28 @@ def build_commands(s, exports, squadrats_file, plan=False):
 GARMIN_DIR = "garmin"            # Output/garmin/: maprboy-<place>-<date>-overlay.img and ...-base.img
 
 
+def mkgmap_jar(s):
+    """The mkgmap.jar of the settings. The setting may also be its folder (tools/mkgmap-r4924) or the folder
+    above (tools): mkgmap.jar is looked for in it, then in its mkgmap-* folders (the newest name last)."""
+    import glob
+    p = os.path.expanduser((s.get("tools") or {}).get("mkgmap") or "")
+    if p and os.path.isdir(p):
+        found = [os.path.join(p, "mkgmap.jar")] if os.path.isfile(os.path.join(p, "mkgmap.jar")) \
+            else sorted(glob.glob(os.path.join(p, "mkgmap-*", "mkgmap.jar")))
+        if found:
+            return found[-1]
+    return p
+
+
 def garmin_missing(s):
     """What the Garmin build needs and does not find: [message, ...]."""
     import shutil
     out = []
-    jar = os.path.expanduser((s.get("tools") or {}).get("mkgmap") or "")
+    jar = mkgmap_jar(s)
     if not jar:
-        out.append("mkgmap: give the path of mkgmap.jar in the settings (⚙), download it from mkgmap.org.uk")
+        out.append("mkgmap: give the path of mkgmap.jar (or its folder) in the settings (⚙), download it from mkgmap.org.uk")
+    elif os.path.isdir(jar):
+        out.append(f"mkgmap: no mkgmap.jar found in {jar}")
     elif not os.path.isfile(jar):
         out.append(f"mkgmap: {jar} not found")
     if not shutil.which("java"):
@@ -427,10 +442,14 @@ def garmin_bbox(s, export_infos):
     return (round(w, 5), round(so, 5), round(e, 5), round(n, 5))
 
 
-def garmin_place(s, export_infos, bbox):
+def garmin_place(s, export_infos, bbox, look_up=True):
     """A short place name for the Garmin and Karoo file names and map list, as for the Wahoo tiles: the biggest
     place inside the area (a city before a town, then the population) in the OSM extracts already on disk;
-    else the OSM region(s): the chosen ones, or those the area needs (e.g. "Oberbayern"); else ""."""
+    else the OSM region(s): the chosen ones, or those the area needs (e.g. "Oberbayern"); else "".
+    look_up=False: "" at once (the check before a run only needs the regions, and reading every extract of a
+    large area takes minutes)."""
+    if not look_up:
+        return ""
     from . import regions
     from .. import places
     try:
@@ -463,14 +482,14 @@ def map_activity(export_infos):
     return "all" if len(acts) > 1 else "".join(acts)
 
 
-def garmin_names(s, export_infos, bbox, now=None, activity=""):
+def garmin_names(s, export_infos, bbox, now=None, activity="", look_up=True):
     """{"overlay"|"base": (file name, name shown on the device, family id, first map number)}.
     `activity` (bike, foot...) goes after the place in the overlay's names; the base map does not depend on it."""
     from ..garmin import ids
     from . import scan
     now = time.time() if now is None else now
     import unicodedata
-    place = garmin_place(s, export_infos, bbox)
+    place = garmin_place(s, export_infos, bbox, look_up)
     place = " ".join(unicodedata.normalize("NFKD", place).encode("ascii", "ignore").decode().split())   # Latin-1 maps
     day = time.strftime("%Y-%m-%d", time.localtime(now))
     out = {}
@@ -482,7 +501,7 @@ def garmin_names(s, export_infos, bbox, now=None, activity=""):
     return out
 
 
-def garmin_commands(s, export_infos, squadrats_file):
+def garmin_commands(s, export_infos, squadrats_file, look_up=True):
     """[(title, argv), ...] for the Garmin maps of Output/garmin/: the overlay (Wandrer, Squadrats, and the POIs
     when there is no base map) and the OSM base map with the POIs. export_infos: the ticked exports (scan infos)."""
     from . import regions
@@ -495,7 +514,7 @@ def garmin_commands(s, export_infos, squadrats_file):
     missing = garmin_missing(s)
     if missing:
         raise SettingsError("Garmin maps: " + "; ".join(missing) + ".")
-    jar = os.path.expanduser(s["tools"]["mkgmap"])
+    jar = mkgmap_jar(s)
     dest = os.path.join(out, GARMIN_DIR)
     w, q, b = s["wandrer"], s["squadrats"], s["build"]
     exports = [i["path"] for i in export_infos]
@@ -513,7 +532,7 @@ def garmin_commands(s, export_infos, squadrats_file):
             cmds.append(skipped_note(py, [i for i in export_infos if i not in near]))
             exports = [i["path"] for i in near]
             use_wandrer = bool(exports)
-    names = garmin_names(s, export_infos, bbox, activity=map_activity(near) if use_wandrer else "")
+    names = garmin_names(s, export_infos, bbox, activity=map_activity(near) if use_wandrer else "", look_up=look_up)
     if q["enabled"] and not squadrats_file:
         cmds.append(("No Squadrats file: the layer is left out",
                      [py, "-c", "print('! Squadrats: no KML file found in the Squadrats folder, so this layer is left out.')"]))
@@ -642,7 +661,7 @@ def karoo_missing(s):
     return out
 
 
-def karoo_commands(s, export_infos, squadrats_file):
+def karoo_commands(s, export_infos, squadrats_file, look_up=True):
     """[(title, argv), ...] for the Karoo map of Output/karoo/: the Wandrer / Squadrats lines (kmz_to_osm.py), the
     OSM data for the POIs, then the map file, our theme rules and the icons (build_karoo.py)."""
     from ..tiles import tiles_for_bbox
@@ -671,7 +690,7 @@ def karoo_commands(s, export_infos, squadrats_file):
         raise SettingsError("Nothing to make: turn on Wandrer, Squadrats or POIs.")
     bbox = garmin_bbox(s, export_infos)
     box = ",".join(str(v) for v in bbox)
-    place = garmin_place(s, export_infos, bbox)
+    place = garmin_place(s, export_infos, bbox, look_up)
     place = " ".join(unicodedata.normalize("NFKD", place).encode("ascii", "ignore").decode().split())
     cmds = []
     if use_wandrer:

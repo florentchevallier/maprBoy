@@ -148,8 +148,9 @@ def typ_text(icons, family_id=FAMILY_ID):
 
 
 # ------------------------------------------------------------------ data
-def tiles(osm_files, bbox, work, log=print):
-    """Cut the OSM extracts to bbox, merge them, split into grid cells. Returns the cell .osm.pbf paths."""
+def tiles(osm_files, bbox, work, log=print, mkgmap_jar=None, mapname=MAPNAME, java="java"):
+    """Cut the OSM extracts to bbox, merge them, split into map tiles (tiling.cut: by splitter when it is
+    installed next to mkgmap, else grid cells). Returns the tile .osm.pbf paths."""
     for f in osm_files:
         if not os.path.isfile(f):
             raise build.GarminError(f"OSM extract not found: {f}")
@@ -169,8 +170,7 @@ def tiles(osm_files, bbox, work, log=print):
             tiling.osmium(["osmium", "merge", *parts, "-o", merged, "--overwrite"])
             area = os.path.join(work, "area.osm.pbf")
             tiling.osmium(["osmium", "time-filter", merged, "-o", area, "--overwrite"])
-        log(f"Splitting the area into tiles of about 11 km ({len(tiling.grid(bbox))} cells) ...")
-        return tiling.split(area, bbox, work)
+        return tiling.cut(area, bbox, work, mkgmap_jar=mkgmap_jar, mapname=mapname, java=java, log=lambda m: log("OSM data " + m))
     except tiling.TilingError as e:
         raise build.GarminError(str(e))
 
@@ -197,7 +197,7 @@ def build_base(osm_files, bbox, out_img, mkgmap_jar, poi_list, street_names=Fals
         typ_file = os.path.join(work, "base.txt")          # .txt: required, see typ.py
         with open(typ_file, "w", encoding="utf-8", newline="\n") as f:
             f.write(typ_text(icons, family_id))
-        inputs = tiles(osm_files, bbox, work, log)
+        inputs = tiles(osm_files, bbox, work, log, mkgmap_jar=mkgmap_jar, mapname=mapname, java=java)
         if not inputs:
             raise NoData("no OSM data in the area: is it covered by the OSM extracts?")
         ids.check_tiles(len(inputs))

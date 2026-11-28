@@ -181,7 +181,7 @@ def build_img(osm_path, out_img, mkgmap_jar, look=None, mapname=DEFAULT_MAPNAME,
     """Run mkgmap on `osm_path` (a path or a list: Wandrer .osm, POI .osm.pbf) and put the checked
     gmapsupp.img at `out_img`. poi_rules / poi_typ: the points style and the TYP [_point] lines (pois.py).
     split_bbox (W, S, E, N): the FIRST input (the Wandrer/Squadrats .osm) is cut into tiles of that area
-    (tiling.py), so a large area does not go over mkgmap's 16 MB per tile.
+    (tiling.py: by splitter when installed), so a large area does not go over mkgmap's 16 MB per tile.
     family_id / mapname / description: see ids.py (several maprBoy maps on one device)."""
     inputs = [osm_path] if isinstance(osm_path, str) else list(osm_path)
     if not os.path.isfile(mkgmap_jar):
@@ -198,10 +198,10 @@ def build_img(osm_path, out_img, mkgmap_jar, look=None, mapname=DEFAULT_MAPNAME,
             f.write(typ.typ_text(look, family_id=family_id, points=poi_typ))
         if split_bbox and inputs:
             try:
-                cells = tiling.split(inputs[0], split_bbox, work, prefix="wandrer")
+                cells = tiling.cut(inputs[0], split_bbox, work, prefix="wandrer", mkgmap_jar=mkgmap_jar,
+                                   mapname=mapname, java=java, log=lambda m: log("Wandrer / Squadrats data " + m))
             except tiling.TilingError as e:
                 raise GarminError(str(e))
-            log(f"Wandrer / Squadrats data cut into {len(cells)} tile(s)")
             inputs = cells + inputs[1:]
             if not inputs:
                 raise GarminError("nothing to draw in the area")

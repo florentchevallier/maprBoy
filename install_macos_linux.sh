@@ -10,7 +10,7 @@
 #   (--update: what the page's Update button runs: waits for the page to stop, asks nothing more than needed)
 #
 # Everything goes into one folder chosen by the user (default ~/maprBoy):
-#   maprBoy-app/   the code, micromamba and its environment (Python, GDAL, osmium, Java...), Osmosis, mkgmap, adb,
+#   maprBoy-app/   the code, micromamba and its environment (Python, GDAL, osmium, Java...), Osmosis, mkgmap, splitter, adb,
 #                  the settings and caches (state/), the launcher and the uninstaller
 #   maprBoy-data/  Wandrer and Squadrats exports, OSM data, the maps made (only on a first installation)
 # A launcher is put on the Desktop (Linux: also in the applications menu). Running the installer again updates the code; the environment is made again
@@ -26,6 +26,8 @@ OSMOSIS_URL="https://github.com/openstreetmap/osmosis/releases/download/$OSMOSIS
 MAPWRITER_URL="https://repo1.maven.org/maven2/org/mapsforge/mapsforge-map-writer/0.21.0/mapsforge-map-writer-0.21.0-jar-with-dependencies.jar"
 MKGMAP_VERSION="r4924"
 MKGMAP_URL="https://www.mkgmap.org.uk/download/mkgmap-$MKGMAP_VERSION.zip"
+SPLITTER_VERSION="r654"             # cuts the Garmin maps into tiles by the amount of data (next to mkgmap)
+SPLITTER_URL="https://www.mkgmap.org.uk/download/splitter-$SPLITTER_VERSION.zip"
 ADB_URL="https://dl.google.com/android/repository/platform-tools-latest"    # + -darwin.zip or -linux.zip
 PORT=8765
 
@@ -155,7 +157,7 @@ else
 fi
 
 # ------------------------------------------------------------------ the tools
-say "3/5  Tools: Osmosis, mkgmap, adb"
+say "3/5  Tools: Osmosis, mkgmap, splitter, adb"
 OSMOSIS_DIR="$APP/tools/osmosis-$OSMOSIS_VERSION"
 if [ ! -x "$OSMOSIS_DIR/bin/osmosis" ]; then
     fetch "$OSMOSIS_URL" "$TMP/osmosis.zip"
@@ -175,6 +177,12 @@ if [ ! -f "$MKGMAP_JAR" ]; then
     fetch "$MKGMAP_URL" "$TMP/mkgmap.zip"
     unzip -q -o "$TMP/mkgmap.zip" -d "$APP/tools"
     [ -f "$MKGMAP_JAR" ] || fail "mkgmap.jar was not found in its zip file"
+fi
+SPLITTER_JAR="$APP/tools/splitter-$SPLITTER_VERSION/splitter.jar"
+if [ ! -f "$SPLITTER_JAR" ]; then
+    fetch "$SPLITTER_URL" "$TMP/splitter.zip"
+    unzip -q -o "$TMP/splitter.zip" -d "$APP/tools"
+    [ -f "$SPLITTER_JAR" ] || fail "splitter.jar was not found in its zip file"
 fi
 ADB="$APP/tools/platform-tools/adb"
 if [ "$PLATFORM" = "linux-aarch64" ]; then                    # Google publishes adb for 64-bit Intel/AMD Linux only

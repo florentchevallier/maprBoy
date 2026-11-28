@@ -1,5 +1,11 @@
 """Cut an area into map tiles: mkgmap stops when one tile holds more than 16 MB of drawing data (RGN).
 
+With splitter (mkgmap's companion tool, installed next to mkgmap) the tiles follow the amount of data: small in a
+city, large in the countryside (cut()). Measured in November 2026 with the default of 1.6 million nodes per tile:
+the base map of the whole of Oberbayern made 15 tiles, the largest 5.1 MB of RGN; the Wandrer and Squadrats overlay
+of an area from Alsace to Slovakia made 3 tiles instead of 2220 grid cells (over the 999 map numbers, see ids.py).
+Without splitter (a development copy, an install made before it), the grid below is used:
+
 The overlay of four large Wandrer exports (about 230 x 120 km) went over it in one tile; a 10 km square of
 central Munich took 2.4 MB in the base map. Cells of 0.15 x 0.1 degrees (about 11 x 11 km at 48 N) stay far
 below the limit. A way crossing a cell border is kept whole in each cell it touches ("smart" strategy of
@@ -57,6 +63,47 @@ def _empty(path):
 
 
 BATCH = 32      # cells per reading of the file: about 12 MB each once renumbered (a 230 x 120 km overlay = 264 cells)
+
+
+SPLITTER_MAX_NODES = 1600000     # splitter's default: about a third of mkgmap's 16 MB per tile, measured above
+
+
+def find_splitter(mkgmap_jar):
+    """splitter.jar installed next to mkgmap (tools/splitter-rNNN/ beside tools/mkgmap-rNNNN/), or None."""
+    import glob
+    if not mkgmap_jar:
+        return None
+    tools = os.path.dirname(os.path.dirname(os.path.abspath(mkgmap_jar)))
+    found = sorted(glob.glob(os.path.join(tools, "splitter-*", "splitter.jar")))
+    return found[-1] if found else None
+
+
+def split_by_content(path, work, splitter_jar, mapname, java="java", prefix="tile", max_nodes=SPLITTER_MAX_NODES):
+    """Cut the OSM file `path` with splitter: tiles of at most max_nodes nodes, named <mapname>, <mapname + 1>...
+    Returns the tile files."""
+    import glob
+    out = os.path.join(work, f"{prefix}-split")
+    os.makedirs(out, exist_ok=True)
+    cmd = [java, "-jar", os.path.abspath(splitter_jar), f"--mapid={mapname}", f"--max-nodes={max_nodes}",
+           "--output=pbf", f"--output-dir={out}", os.path.abspath(path)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise TilingError("Java not found (splitter needs it)")
+    if r.returncode != 0:
+        raise TilingError("splitter failed:\n" + (r.stderr or r.stdout)[-1500:])
+    return sorted(glob.glob(os.path.join(out, "[0-9]" * 8 + ".osm.pbf")))
+
+
+def cut(path, bbox, work, prefix="tile", mkgmap_jar=None, mapname="63240001", java="java", log=print):
+    """The tiles of the OSM file `path`: with splitter when it is installed, else the grid cells of bbox."""
+    jar = find_splitter(mkgmap_jar)
+    if jar:
+        cells = split_by_content(path, work, jar, mapname, java=java, prefix=prefix)
+        log(f"cut into {len(cells)} tile(s) by splitter (smaller where there is more data)")
+        return cells
+    log(f"splitter not found next to mkgmap: cut into tiles of about 11 km ({len(grid(bbox))} cells)")
+    return split(path, bbox, work, prefix=prefix)
 
 
 def split(path, bbox, work, prefix="tile"):

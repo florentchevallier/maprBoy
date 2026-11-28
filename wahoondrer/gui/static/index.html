@@ -129,7 +129,7 @@ details.var div{margin:3px 0 0 4px;color:var(--ink)}
 .makerow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px}.makerow button{margin:0}.makerow label{display:inline-flex;align-items:center;gap:6px;font-size:13.5px}
 .makerow button.stop{margin:0;padding:7px 16px}.makerow button[hidden]{display:none}#btnRun{padding:9px 20px}
 .runstate{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:6px 0 2px}.runstate[hidden]{display:none}
-#runMsg{margin:4px 0 0;font-size:12.5px;line-height:1.35}
+#runMsg{margin:4px 0 0;font-size:12.5px;line-height:1.35}#runMsg.wait{color:var(--mute)}   /* "Checking the area…": not an error */
 .logfold{border:0;background:transparent;padding:4px 0;margin:6px 0 4px;color:var(--mute);font-size:13px;display:inline-flex;align-items:center;gap:6px}
 .logcopy{margin-left:18px;text-decoration:underline;cursor:pointer}.logfold svg{width:11px;height:11px;fill:currentColor;transition:transform .15s}.logfold.open svg{transform:rotate(90deg)}.logfold[hidden],pre#log[hidden]{display:none}
 pre#logTail{background:var(--code);color:var(--codeink);border-radius:10px;padding:10px 12px;margin:0;font:12.5px/1.4 ui-monospace,Menlo,monospace;white-space:pre;overflow:hidden;text-overflow:ellipsis}
@@ -504,8 +504,8 @@ tr.rgrp.folded .gsum{display:inline}
   <h3 class="setsub">Privacy</h3>
   <label class="chk" style="margin-top:10px"><input type="checkbox" data-path="geocode"><span>Look up the town name online <small>sends the approximate centre of each export to OpenStreetMap (Nominatim); nothing else</small></span></label>
   <h3 class="setsub">Tools</h3>
-  <label class="row" style="grid-template-columns:150px 1fr">mkgmap (Garmin)<input type="text" data-path="tools.mkgmap" placeholder="/path/to/mkgmap.jar"></label>
-  <p class="note">Needed for Garmin maps only: the mkgmap.jar from mkgmap.org.uk (its lib folder next to it).</p>
+  <label class="row" style="grid-template-columns:150px 1fr auto">mkgmap (Garmin)<input type="text" data-path="tools.mkgmap" placeholder="/path/to/mkgmap.jar, or its folder"><button data-browse="tools.mkgmap" title="Choose the mkgmap folder (or the tools folder that holds it)">Choose…</button></label>
+  <p class="note">Needed for Garmin maps only: the mkgmap.jar from mkgmap.org.uk (its lib folder next to it). Its folder, or the tools folder that holds it, also works.</p>
   <label class="row" style="grid-template-columns:150px 1fr">Osmosis (Karoo)<input type="text" data-path="tools.osmosis" placeholder="found in the PATH"></label>
   <p class="note">Needed for Karoo maps only, with its mapsforge MapWriter plugin (both come with the WahooMapsCreator setup). Leave empty to use the osmosis of the PATH.</p>
   <h3 class="setsub">maprBoy</h3>
@@ -1826,9 +1826,14 @@ async function start(kind) {
   $("#runMsg").textContent = ""; $("#doneNote").textContent = "";
   const e = kind === "run" && !notWahoo() ? await perTile() : null; runEst = e ? e.seconds_per_tile * S.tiles.length : 0;
   $("#btnSeeFiles").hidden = true;
-  if (kind === "run" && notWahoo() && !await continentsOk()) return;
-  try { await api("/api/settings", S); await api("/api/" + kind, S); since = 0; warnLines = []; $("#log").textContent = ""; $("#dlBar").hidden = true; $("#stepWrap").hidden = true; $("#runMsg").textContent = ""; startPolling(); }
-  catch (e) { $("#runMsg").textContent = e.message; }
+  if (kind === "run" && notWahoo()) {
+    $("#runMsg").textContent = "Checking the area…"; $("#runMsg").classList.add("wait");   // a large area can take a moment
+    const ok = await continentsOk(); $("#runMsg").textContent = ""; $("#runMsg").classList.remove("wait");
+    if (!ok) return;
+  }
+  if (kind === "run" && notWahoo()) { $("#runMsg").textContent = "Preparing the run…"; $("#runMsg").classList.add("wait"); }
+  try { await api("/api/settings", S); await api("/api/" + kind, S); $("#runMsg").classList.remove("wait"); since = 0; warnLines = []; $("#log").textContent = ""; $("#dlBar").hidden = true; $("#stepWrap").hidden = true; $("#runMsg").textContent = ""; startPolling(); }
+  catch (e) { $("#runMsg").classList.remove("wait"); $("#runMsg").textContent = e.message; }
 }
 // Garmin / Karoo: an area partly in open sea makes the run download a whole continent; asked before it starts
 async function continentsOk() {

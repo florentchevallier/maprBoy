@@ -8,7 +8,7 @@
 #   (-Update: what the page's Update button runs: waits for the page to stop)
 #
 # Same layout as install_macos_linux.sh (macOS): one folder chosen by the user (default %USERPROFILE%\maprBoy) with
-#   maprBoy-app\   the code, micromamba and its environment (Python, GDAL, osmium, Java...), Osmosis, mkgmap, adb,
+#   maprBoy-app\   the code, micromamba and its environment (Python, GDAL, osmium, Java...), Osmosis, mkgmap, splitter, adb,
 #                  pyhgtmap, the settings and caches (state\), maprBoy.bat and uninstall.bat
 #   maprBoy-data\  Wandrer and Squadrats exports, OSM data, the maps made (only on a first installation)
 # A maprBoy shortcut (to maprBoy.bat) is put on the Desktop. Running the installer again updates the code; the environment is made again
@@ -28,6 +28,8 @@ function Install-MaprBoy {
     $MapWriterUrl = "https://repo1.maven.org/maven2/org/mapsforge/mapsforge-map-writer/0.21.0/mapsforge-map-writer-0.21.0-jar-with-dependencies.jar"
     $MkgmapVersion = "r4924"
     $MkgmapUrl = "https://www.mkgmap.org.uk/download/mkgmap-$MkgmapVersion.zip"
+    $SplitterVersion = "r654"       # cuts the Garmin maps into tiles by the amount of data (next to mkgmap)
+    $SplitterUrl = "https://www.mkgmap.org.uk/download/splitter-$SplitterVersion.zip"
     $AdbUrl = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
     $VcRedistUrl = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
     $Port = 8765
@@ -136,7 +138,7 @@ function Install-MaprBoy {
         } else { Write-Host "already up to date" }
 
         # -------------------------------------------------------------- the tools
-        Say "3/5  Tools: Osmosis, mkgmap, adb"
+        Say "3/5  Tools: Osmosis, mkgmap, splitter, adb"
         $osmosisDir = Join-Path $App "tools\osmosis-$OsmosisVersion"
         $osmosis = Join-Path $osmosisDir "bin\osmosis.bat"
         if (-not (Test-Path $osmosis)) {
@@ -157,6 +159,12 @@ function Install-MaprBoy {
             Fetch $MkgmapUrl (Join-Path $Tmp "mkgmap.zip")
             Expand-Archive -Force (Join-Path $Tmp "mkgmap.zip") (Join-Path $App "tools")
             if (-not (Test-Path $mkgmap)) { throw "mkgmap.jar was not found in its zip file" }
+        }
+        $splitter = Join-Path $App "tools\splitter-$SplitterVersion\splitter.jar"
+        if (-not (Test-Path $splitter)) {
+            Fetch $SplitterUrl (Join-Path $Tmp "splitter.zip")
+            Expand-Archive -Force (Join-Path $Tmp "splitter.zip") (Join-Path $App "tools")
+            if (-not (Test-Path $splitter)) { throw "splitter.jar was not found in its zip file" }
         }
         $adb = Join-Path $App "tools\platform-tools\adb.exe"
         if (-not (Test-Path $adb)) {

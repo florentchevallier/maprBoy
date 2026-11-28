@@ -50,8 +50,8 @@ def _places(path):
                             "n/place=city,town,village"], capture_output=True, text=True, timeout=600)
         if r.returncode != 0:
             raise OSError(r.stderr.strip() or "osmium tags-filter failed")
-        if len(_cache) >= 8:                             # a few regions at a time: keep the memory small
-            _cache.clear()
+        if len(_cache) >= 200:                           # the places of a region are small; a large area needs
+            _cache.clear()                               # 30 regions, read once instead of at every check
         _cache[key] = parse_opl(r.stdout)
     return _cache[key]
 

@@ -363,6 +363,22 @@ class ContinentTests(unittest.TestCase):
                 mock.patch.object(regions, "to_fetch", lambda keys, days: [k for k in keys if k != "asia"]):
             self.assertEqual(regions.continent_question(["japan", "asia"], 14, size_of=lambda u: 1 / 0), [])
 
+    def test_mkgmap_jar_from_a_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            mk = os.path.join(d, "mkgmap-r4924")
+            os.makedirs(mk)
+            jar = os.path.join(mk, "mkgmap.jar")
+            open(jar, "w").close()
+            for given in (jar, mk, d):                                   # the jar, its folder, the tools folder
+                self.assertEqual(jobs.mkgmap_jar({"tools": {"mkgmap": given}}), jar)
+            self.assertEqual(jobs.mkgmap_jar({"tools": {"mkgmap": ""}}), "")
+            empty = os.path.join(d, "empty"); os.makedirs(empty)
+            self.assertIn("no mkgmap.jar found", " ".join(jobs.garmin_missing({"tools": {"mkgmap": empty}})))
+
+    def test_no_place_look_up_for_the_check(self):
+        with mock.patch("wahoondrer.places.biggest", side_effect=AssertionError("extracts read")):
+            self.assertEqual(jobs.garmin_place({}, [], (11.0, 48.0, 11.5, 48.3), look_up=False), "")
+
     def test_fetch_keys_of_the_commands(self):
         cmds = [("Lines", ["py", "kmz_to_osm.py"]),
                 ("Get the OSM data", ["py", "-m", "wahoondrer.gui.regions", "--fetch", "europe", "japan", "--max-days", "14"])]

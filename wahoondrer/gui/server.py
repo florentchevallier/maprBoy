@@ -522,13 +522,14 @@ class Handler(BaseHTTPRequestHandler):
             s = settings.save(body)
             if s.get("device") not in ("garmin", "karoo"):
                 return self._send(200, {"continents": []})
-            keys, max_days = jobs.fetch_keys(self._commands(s, False))
+            keys, max_days = jobs.fetch_keys(self._commands(s, False, look_up=False))
             return self._send(200, {"continents": regions.continent_question(keys, max_days)})
         except Exception:
             return self._send(200, {"continents": []})
 
-    def _commands(self, s, plan):
-        """[(title, argv), ...] of a run with the settings s."""
+    def _commands(self, s, plan, look_up=True):
+        """[(title, argv), ...] of a run with the settings s (look_up=False: without the place name of a Garmin
+        or Karoo map, which reads every extract of the area)."""
         infos = scan.scan_wandrer(s["folders"]["wandrer"])
         annotate(s, infos)
         chosen = [i["path"] for i in infos if i["active"]]
@@ -536,11 +537,11 @@ class Handler(BaseHTTPRequestHandler):
         if s.get("device") == "garmin":
             if plan:
                 raise jobs.SettingsError("\"Check first\" is for the Wahoo maps only.")
-            cmds = jobs.garmin_commands(s, [i for i in infos if i["active"]], sq["path"] if sq else None)
+            cmds = jobs.garmin_commands(s, [i for i in infos if i["active"]], sq["path"] if sq else None, look_up=look_up)
         elif s.get("device") == "karoo":
             if plan:
                 raise jobs.SettingsError("\"Check first\" is for the Wahoo maps only.")
-            cmds = jobs.karoo_commands(s, [i for i in infos if i["active"]], sq["path"] if sq else None)
+            cmds = jobs.karoo_commands(s, [i for i in infos if i["active"]], sq["path"] if sq else None, look_up=look_up)
         else:
             cmds = jobs.build_commands(s, chosen, sq["path"] if sq else None, plan=plan)
         return cmds

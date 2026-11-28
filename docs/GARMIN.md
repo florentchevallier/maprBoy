@@ -90,8 +90,8 @@ Same options as `kmz_to_osm.py` for the exports (`--radius-m`, `--unpaved-always
 `--no-merge`), `--no-boundaries`, `--area LAT,LON,KM` (only the roads within KM km of a point, e.g.
 `48.136,11.555,5`) or `--bbox W,S,E,N` (only this rectangle), and `--keep-osm FILE`. Visited roads are drawn unless
 `--no-visited` is given ("Show visited roads" in the page; `--no-unvisited`: only the visited ones).
-The Wandrer and Squadrats lines are cut into tiles of about 11 km like the base map (`wahoondrer/garmin/tiling.py`):
-the four large exports of a 230 x 120 km area went over mkgmap's 16 MB per tile in one piece.
+The Wandrer and Squadrats lines are cut into tiles like the base map (`wahoondrer/garmin/tiling.py`): the four large
+exports of a 230 x 120 km area went over mkgmap's 16 MB per tile in one piece.
 Default look: unvisited cyan (#00E1FF) 4 px with white edge on a watch, orange (#FF8800) with a black edge on an Edge, visited magenta (#FF00FF) 4 px, unpaved roads the same colour
 dashed (8 px drawn, 8 px empty), boundaries a purple (#B000FF) 8 px band under the roads. Unpaved roads have their own entries in the look
 (`unvisited_unpaved`, `visited_unpaved`); `"dash": [drawn, empty]` must add up to a divisor of 32 px, and
@@ -165,8 +165,13 @@ switch the Garmin maps off and "maprBoy base" on. Changes to the default style (
   Checked by building the map of a part of Munich (around the Westpark) and reading its labels before and after:
   lakes, parks and places keep their names; the street names stay in the file for the address search only.
   Not checked on a device yet.
-- The area is cut with osmium into tiles of 0.15 x 0.1 degrees (about 11 km): a map tile holds at most 16 MB of
-  drawing data (RGN) and mkgmap stops with "RGN section ... too big" above it. 10 km of central Munich took 2.4 MB.
+- The area is cut into tiles by [splitter](https://www.mkgmap.org.uk/doc/splitter.html) (installed next to mkgmap),
+  at most 1.6 million nodes per tile: small tiles in a city, large ones in the countryside. A map tile holds at most
+  16 MB of drawing data (RGN) and mkgmap stops with "RGN section ... too big" above it. Measured in November 2026:
+  the base map of the whole of Oberbayern made 15 tiles (largest 5.1 MB of RGN), the Wandrer and Squadrats overlay
+  of an area from Alsace to Slovakia 3 tiles. A map holds at most 999 tiles (its map numbers, `ids.py`). Without
+  splitter (a development copy), the area is cut with osmium into tiles of 0.15 x 0.1 degrees (about 11 km); 10 km
+  of central Munich took 2.4 MB, and the overlay of that large area needed 2220 tiles.
 - Family id 6324 (the overlay keeps 1299), map names 63240001, 63240002... one per tile.
 Seen on the Edge 530 with the Garmin maps switched off: the base map shows, the overlay is drawn over it.
 Not tested yet: keeping the Garmin map switched on under the base map (for routing).

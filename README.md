@@ -28,7 +28,7 @@ In the Terminal (Applications > Utilities), paste:
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/florentchevallier/maprboy/main/install_macos_linux.sh)"
 ```
 It asks where to install (default `~/maprBoy`) and puts everything in that folder:
-- `maprBoy-app/`: the code, micromamba with its environment (Python, GDAL, osmium, Java), Osmosis, mkgmap, adb,
+- `maprBoy-app/`: the code, micromamba with its environment (Python, GDAL, osmium, Java), Osmosis, mkgmap and its splitter, adb,
   pyhgtmap (contour lines), the settings (`state/`), `maprBoy.command` and `uninstall.command`;
 - `maprBoy-data/`: the Wandrer and Squadrats exports, the OSM data and the maps made (first installation only).
 

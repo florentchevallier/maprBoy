@@ -31,12 +31,13 @@ main{margin:0 auto;padding:16px 20px 40px;display:grid;gap:16px;max-width:calc(v
 #colLeft > section,#colMap > section,#colFiles > section{min-width:0;overflow-x:auto}
 body.step2 section[data-sec=tiles] :is(.maptools,.tilebar,#locNote,#mapNote),body.step2 section[data-sec=tiles] .seg.micro{display:none}
 #colMap{position:sticky;top:var(--headh,64px);max-height:calc(100vh - var(--headh,64px) - 16px);overflow:auto;grid-template-rows:auto minmax(min-content,1fr) auto}   /* What to make, the map, Make the maps */
+#colMap > section{min-height:min-content}   /* never squeezed below their content when the column is short (Make the maps unfolded): the column scrolls */
 #colMap section[data-sec=tiles]{display:flex;flex-direction:column;min-height:420px}
 #colMap section[data-sec=tiles] > .fold-body{display:flex;flex-direction:column;flex:1;min-height:0}
 #colMap #map{flex:1;min-height:320px;height:auto}
 /* "Make the maps" (buttons, progress, log) stays in view at the bottom of the right column, over the map when there
    is no room for both; the log takes at most a third of the window */
-#colMap > section[data-sec=make]{overflow:visible;position:sticky;bottom:0;z-index:1100}
+#colMap > section[data-sec=make]{overflow:visible}#colMap > section[data-sec=make].folded{position:sticky;bottom:0;z-index:1100}   /* folded: stays in sight at the bottom; unfolded (with the log): under the map, the column scrolls */
 #colMap pre#log{height:min(320px,33vh)}
 #colFiles{display:none}
 body.step2 #colLeft,body.step2 section[data-sec=make],body.step2 section[data-sec=what]{display:none}
@@ -44,7 +45,7 @@ body.step2 #colLeft,body.step2 section[data-sec=make],body.step2 section[data-se
 body.garmin .whatrow .garmin-only{display:inline-flex}   /* the duplicates of the choices of the left column: the same settings */
 body.step2 #colFiles{display:grid}
 body.step2 .layout{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}   /* step 2: the list of files needs the room, the map shows where they are */
-@media (max-width:1000px){.layout,body.step2 .layout{grid-template-columns:1fr}#colMap{position:static;max-height:none}#colMap > section[data-sec=make]{position:static}#colMap #map{height:400px;flex:none}}
+@media (max-width:1000px){.layout,body.step2 .layout{grid-template-columns:1fr}#colMap{position:static;max-height:none}#colMap > section[data-sec=make].folded{position:static}#colMap #map{height:400px;flex:none}}
 #devSeg button[data-device=wahoo].on{background:#19a6df;color:#06223a}#devSeg button[data-device=garmin].on{background:#000;color:#fff}#devSeg button[data-device=karoo].on{background:#e51937;color:#fff}
 .steps{display:inline-flex;align-items:center;gap:6px;margin:0 auto}
 .step{font-weight:600;padding:6px 14px;border-radius:99px;display:inline-flex;align-items:center;gap:8px;color:var(--mute)}
@@ -76,6 +77,8 @@ button.icon{padding:4px 9px}button.icon[hidden]{display:none}
 #archNote .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}#archNote ul{margin:4px 0 0;padding-left:18px}
 button:disabled{opacity:.45;cursor:not-allowed}
 .chk{display:flex;gap:8px;align-items:flex-start;margin:7px 0}
+.ondev{margin-top:14px;border-top:1px solid var(--line, #ddd);padding-top:10px}.ondev .devrow{margin:4px 0}.ondev .devrow.hi{background:#fce4ec}
+.ondev .covered{color:#b71c1c}.devreadmsg{max-width:320px;overflow:hidden;text-overflow:ellipsis}.ondev .others{margin-top:6px}
 .chk input{margin-top:4px}
 label.chk[hidden]{display:none}
 .chk small,.note{color:var(--mute);font-size:12.5px;display:block}.note[hidden]{display:none}.note.bad{color:var(--bad)}   /* display:block would show a hidden note */
@@ -449,6 +452,7 @@ tr.rgrp.folded .gsum{display:inline}
       <option value="none">None: POIs over the Garmin map</option></select></label>
     <label><input type="checkbox" data-path="squadrats.enabled"> Squadrats</label>
     <span class="whatpair"><label><input type="checkbox" data-path="wandrer.enabled"> Wandrer</label><span class="seg micro" id="typeMini" role="group" aria-label="Type of export"></span></span>
+    <button type="button" class="small" id="btnDevRead" title="Show on the map the maprBoy maps on the device plugged in (the list is in step 2)">Read the device</button><span class="note devreadmsg" id="devReadMsg"></span>
   </div>
 </section>
 <section class="card" data-sec="tiles">
@@ -461,7 +465,7 @@ tr.rgrp.folded .gsum{display:inline}
     <span class="sp"></span><button type="button" class="small" id="mapReset" title="Clear the selected tiles or the area (the GPX tracks stay)">↺ Reset</button><button type="button" class="small" id="mapFit">🔍 Zoom to my data</button><button type="button" class="small" id="mapLocate">📍 My location</button><button type="button" class="small boxonly" id="mapDraw" aria-pressed="false" title="Press on the map, drag, release">✏️ Draw the area</button>
   </div>
   <div class="maptools mt2">
-    <span class="pro-only inline-flex lays"><span class="note">On the map:</span><label><input type="checkbox" id="layExp" checked> Wandrer coverage</label><label><input type="checkbox" id="layTiles" checked> <span class="wahooonly">Selected tiles</span><span class="boxonly">Area</span></label><label><input type="checkbox" id="layOsm" checked> OSM regions</label><label id="layGpxRow" hidden><input type="checkbox" id="layGpx" checked> GPX tracks</label></span>
+    <span class="pro-only inline-flex lays"><span class="note">On the map:</span><label><input type="checkbox" id="layExp" checked> Wandrer coverage</label><label><input type="checkbox" id="layTiles" checked> <span class="wahooonly">Selected tiles</span><span class="boxonly">Area</span></label><label><input type="checkbox" id="layOsm" checked> OSM regions</label><label id="layGpxRow" hidden><input type="checkbox" id="layGpx" checked> GPX tracks</label><label id="layDevRow" hidden><input type="checkbox" id="layDev" checked> On my device</label></span>
     <span class="sp"></span><span class="note" id="areaHint"></span>
   </div>
   <div class="maptools" id="areaRegions" hidden>
@@ -545,6 +549,7 @@ tr.rgrp.folded .gsum{display:inline}
 "use strict";
 let layerGpx = null, gpxTracks = [];             // the dropped GPX files: {name, segs: [[[lat, lon], ...], ...], box}, kept in the page only
 let layerReg = null, layerOsm = null, layerOut = null, outRects = {}, lastRes = null, fitOutNext = false;
+let layerDev = null, devRects = {}, devMaps = null, devShow = true, devBusy = null;   // devBusy: {t0, text} while reading   // "What's on my device": the last reading, in the page only
 let S = null, ST = null, saveTimer = null, map = null, map2 = null, layerMenus = null, layerMenus2 = null, layerRect2 = null, layerTiles = null, layerExp = null, layerGrid = null, expRects = {}, locMarker = null;
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -923,6 +928,7 @@ function applyLayers() {
   renderLegend();
 }
 ["layExp", "layTiles", "layOsm", "layGpx"].forEach(id => $("#" + id).onchange = applyLayers);
+$("#layDev").onchange = () => { devShow = $("#layDev").checked; const o = $("#onDevShow"); if (o) o.checked = devShow; drawDevMaps(); };
 async function drawOsmRegions(R) {                 // R: the /api/regions answer when the caller has it already
   if (!map) return;
   if (!R) try { R = await api("/api/regions"); } catch (e) { return; }
@@ -998,6 +1004,13 @@ async function initMap() {
   layerExp = L.layerGroup().addTo(map); layerTiles = L.layerGroup().addTo(map); layerGrid = L.layerGroup().addTo(map);
   layerReg = L.layerGroup().addTo(map); layerOsm = L.layerGroup(); layerGpx = L.layerGroup().addTo(map);
   layerMenus = L.layerGroup().addTo(map);
+  // the labels that follow the mouse (sticky): one at a time, closed as soon as the mouse is off their shape. A browser
+  // can miss the mouseout of a shape (seen on the map: names left over it), which left its label open for good
+  let stickyTip = null;
+  map.on("tooltipopen", e => { if (!e.tooltip.options.sticky) return; if (stickyTip && stickyTip !== e.tooltip) map.closeTooltip(stickyTip); stickyTip = e.tooltip; });
+  map.on("tooltipclose", e => { if (e.tooltip === stickyTip) stickyTip = null; });
+  map.on("mousemove", e => { const src = stickyTip && stickyTip._source; if (src && src.getElement && e.originalEvent.target !== src.getElement()) map.closeTooltip(stickyTip); });
+  map.on("mouseout", () => { if (stickyTip) map.closeTooltip(stickyTip); });
   map.on("mousedown", e => { if (!drawing) return; drawing.start = e.latlng;
     drawing.rect = L.rectangle([e.latlng, e.latlng], {color: "#b85a1e", weight: 2, dashArray: "6 5", fillOpacity: .05, interactive: false}).addTo(map); });
   map.on("mousemove", e => { if (drawing && drawing.rect) { drawing.end = e.latlng; drawing.rect.setBounds([drawing.start, e.latlng]); } });
@@ -1112,7 +1125,7 @@ function renderLegend() {
   const parts = [], line = (c, txt) => `<span class="lsw" style="border-color:${c}"></span> ${txt}`;
   if (document.body.classList.contains("step2") && lastRes) {
     const box = (c, f, d) => `<span style="display:inline-block;width:16px;height:12px;border:2px ${d ? "dashed" : "solid"} ${c};background:${f};vertical-align:-2px"></span>`;
-    $("#mapLegend").innerHTML = `${box("#d99a00", "#ffcc3388")} tiles of the last run &nbsp;·&nbsp; ${box("#777", "#9991", true)} other tiles in your output folder &nbsp;·&nbsp; <span class="note">point at a tile or a line to see the other one</span>`;
+    $("#mapLegend").innerHTML = `${box("#d99a00", "#ffcc3388")} tiles of the last run &nbsp;·&nbsp; ${box("#777", "#9991", true)} other tiles in your output folder &nbsp;·&nbsp; <span class="note">point at a tile or a line to see the other one</span>` + devLegend("<br>");
     return;
   }
   const exs = activeExports(), usedTypes = [...new Set(exs.map(e => e.activity || "?"))], span = ageSpan(exs);
@@ -1134,7 +1147,7 @@ function renderLegend() {
     if (osmInfo.old) o.push(line("#ef6c00", `older than ${ageWords(osmInfo.days)} (WMC will renew them)`));
     if (o.length) parts.push("Downloaded OSM regions: " + o.join(" &nbsp; "));
   }
-  $("#mapLegend").innerHTML = parts.join("<br>");          // one line per kind of data
+  $("#mapLegend").innerHTML = parts.join("<br>") + devLegend(parts.length ? "<br>" : "");          // one line per kind of data
 }
 const legendSwatch = (t, col) => {
   const c = col || typeCol(t), bg = t === "bike" ? `repeating-linear-gradient(-45deg,${c} 0 2px,transparent 2px 5px)` : t === "foot" ? `repeating-linear-gradient(45deg,${c} 0 2px,transparent 2px 5px)` : t === "combined" ? `radial-gradient(${c} 1.2px,transparent 1.6px) 0 0/5px 5px` : c;
@@ -2283,6 +2296,7 @@ function setCopyMsg(text) {
 }
 async function renderDevCopy() {
   const box = $("#devCopy");
+  if (devMaps && devMaps.kind !== devKind()) { devMaps = null; drawDevMaps(); }   // another kind of device chosen
   if (isGarmin()) { renderGarminDevice(box); return; }
   const dev = isKaroo() ? "Karoo" : "ELEMNT";
   let d; try { d = await api("/api/device"); } catch (e) { box.hidden = true; return; }
@@ -2294,13 +2308,14 @@ async function renderDevCopy() {
   else if (!d.ready && isKaroo()) h += `<p class="note">The Karoo is plugged in but not authorised yet. Turn on USB debugging in its developer options (Settings › About: tap the build number 7 times), then accept the prompt on its screen and check again.</p><div class="acts">${again}</div>`;
   else if (!d.ready) h += `<p class="note">The ELEMNT is plugged in but not authorised yet. Unplug it, press its power button 3 or 4 times quickly, plug it in again, then check again. (Done once; it worked like this on a Bolt v2.)</p><div class="acts">${again}</div>`;
   else if (isKaroo()) h += `<p class="note">Karoo connected (${esc(d.devices.find(x => x.state === "device").serial)}). Every maprboy-….map of the karoo folder (one per place) and the icons are copied unless already there, and our rules are put at the end of the Karoo's theme (the first time, its own theme is kept in <span class="path">Output/karoo/backup/</span>). Then restart the Karoo. “Take maprBoy off” removes our maps, icons and rules.</p>
-    <div class="acts"><button class="primary" id="devCopyGo">Copy to the Karoo</button><button class="stop" id="devCopyStop" hidden>■ Stop</button><button id="devReboot" title="Restart the Karoo; the new maps show afterwards">↻ Restart the Karoo</button><button id="devRemove" title="Remove our maps, icons and theme rules from the Karoo">Take maprBoy off</button>${again}</div>`;
+    <div class="acts"><button class="primary" id="devCopyGo">Copy to the Karoo</button><button class="stop" id="devCopyStop" hidden>■ Stop</button><button id="devReboot" title="Restart the Karoo; the new maps show afterwards">↻ Restart the Karoo</button><button id="devRemove" title="Remove our maps, icons and theme rules from the Karoo">Take maprBoy off</button>${again}</div><div id="onDev" class="ondev"></div>`;
   else h += `<p class="note">ELEMNT connected (${esc(d.devices.find(x => x.state === "device").serial)}). The theme and the tiles of the last run${tileFormat() === "gz" ? " (.map.gz files)" : ""} are copied file by file; files already up to date are skipped and the ones replaced are saved first in <span class="path">Output/backup/</span>. Then restart the ELEMNT: the new maps show after a restart.</p>
-    <div class="acts"><button class="primary" id="devCopyGo">Copy to the ELEMNT</button><button class="stop" id="devCopyStop" hidden>■ Stop</button><button id="devReboot" title="Restart the ELEMNT (about a minute); the new maps show afterwards">↻ Restart the ELEMNT</button>${again}</div>`;
+    <div class="acts"><button class="primary" id="devCopyGo">Copy to the ELEMNT</button><button class="stop" id="devCopyStop" hidden>■ Stop</button><button id="devReboot" title="Restart the ELEMNT (about a minute); the new maps show afterwards">↻ Restart the ELEMNT</button>${again}</div><div id="onDev" class="ondev"></div>`;
   h += '<div id="devCopyRun" hidden><progress id="devCopyBar" max="1" value="0"></progress><div class="note" id="devCopyTxt"></div></div><div class="note" id="devCopyMsg"></div>';
   box.innerHTML = h;
   setCopyMsg(copyMsg);
   $("#devAgain").onclick = renderDevCopy;
+  renderOnDev();
   const go = $("#devCopyGo");
   if (go) go.onclick = async () => {
     go.disabled = true; setCopyMsg(""); copyLines = [];
@@ -2324,7 +2339,7 @@ async function renderDevCopy() {
   };
 }
 // ---------- copy to a Garmin: as a disk (Edge) or by MTP (watches, with libmtp)
-let garminDevs = [], garminTarget = "";
+let garminDevs = [], garminTarget = "", garminChosen = false;   // garminChosen: picked by hand in step 2
 function renderGarminCopyBtn() {
   const go = $("#devCopyGo"); if (!go || !isGarmin()) return;
   const n = garminPick.size;
@@ -2338,26 +2353,28 @@ async function renderGarminDevice(box) {
   if (!isGarmin()) return;
   garminDevs = d.devices || [];
   const key = x => x.kind === "disk" ? "disk:" + x.path : "mtp";
-  if (!garminDevs.some(x => key(x) === garminTarget)) garminTarget = garminDevs.length ? key(garminDevs[0]) : "";
+  garminChooseDevice();
   const again = '<button class="small" id="devAgain">Check again</button>';
   let h = "<h3>Copy automatically</h3>";
-  if (!garminDevs.length) {
+  if (d.busy && !garminDevs.length) h += `<p class="note">The Garmin is being read (What's on my device): check again once it is done.</p><div class="acts">${again}</div>`;
+  else if (!garminDevs.length) {
     h += d.windows
       ? `<p class="note">No Garmin found. Plug it in by USB and check again. An Edge shows as a drive (GARMIN in File Explorer). A watch (MTP) shows under This PC in File Explorer, not as a drive: once it is there, check again. Quit Garmin Express, which keeps the watch for itself.</p><div class="acts">${again}</div>`
       : `<p class="note">No Garmin found. Plug it in by USB and check again. An Edge shows as a disk (GARMIN in the Finder). A watch uses MTP: ${d.mtp ? "libmtp is installed" : "install libmtp first (<code>brew install libmtp</code>), then restart this page"}; quit Garmin Express and Android File Transfer, which keep the watch for themselves.</p><div class="acts">${again}</div>`;
   } else {
-    const pick = garminDevs.length > 1 ? `<select id="garminDev">${garminDevs.map(x => `<option value="${esc(key(x))}"${key(x) === garminTarget ? " selected" : ""}>${esc(x.name)} (${x.kind === "disk" ? "disk" : "MTP"})</option>`).join("")}</select>`
+    const pick = garminDevs.length > 1 ? `<select id="garminDev" style="display:inline-block;width:auto">${garminDevs.map(x => `<option value="${esc(key(x))}"${key(x) === garminTarget ? " selected" : ""}>${esc(x.name)} (${x.kind === "disk" ? "disk" : "MTP"})</option>`).join("")}</select>`
       : `<b>${esc(garminDevs[0].name)}</b> (${garminDevs[0].kind === "disk" ? "disk" : "MTP"})`;
     h += `<p class="note">Found: ${pick}. The ticked maps are copied into its Garmin folder; a map already there with the same content is skipped${garminDevs.some(x => x.kind === "mtp") && d.windows ? " (by MTP: the same size); a map of the same name but different content: Windows asks whether to replace it, answer in its window. On Windows the older versions are not deleted from a watch: the log lists them, to delete by hand in File Explorer" : garminDevs.some(x => x.kind === "mtp") ? " (by MTP: the same size), and an older map of the same name is replaced" : ""}.</p>
       <label class="chk"><input type="checkbox" id="devReplace" checked><span>Delete the older versions of these maps from the device <small>same place and kind (base, or overlay of the same activity), earlier date: otherwise both stay listed as two maps</small></span></label>
       <div class="acts"><button class="primary" id="devCopyGo">Copy</button><button class="stop" id="devCopyStop" hidden>■ Stop</button><button id="devEject" hidden>⏏ Eject</button>${again}</div>
-      <p class="note" id="mtpNote" hidden>MTP: nothing to eject; unplug once the copy says Done.</p>`;
+      <p class="note" id="mtpNote" hidden>MTP: nothing to eject; unplug once the copy says Done.</p>${garminDevs.some(x => x.kind === "mtp" && x.others) ? '<p class="note warn">Another MTP device is plugged in (a Wahoo, a phone…): unplug it. The MTP tools talk to the first device they find, which may be that one.</p>' : ""}<div id="onDev" class="ondev"></div>`;
   }
   h += '<div id="devCopyRun" hidden><progress id="devCopyBar" max="1" value="0"></progress><div class="note" id="devCopyTxt"></div></div><div class="note" id="devCopyMsg"></div>';
   box.innerHTML = h;
   setCopyMsg(copyMsg);
   $("#devAgain").onclick = renderDevCopy;
-  const sel = $("#garminDev"); if (sel) sel.onchange = () => { garminTarget = sel.value; showEject(); };
+  const sel = $("#garminDev"); if (sel) sel.onchange = () => { garminTarget = sel.value; garminChosen = true; showEject(); devMaps = null; drawDevMaps(); renderOnDev(); };
+  renderOnDev();
   const showEject = () => { const disk = garminTarget.startsWith("disk:"), ej = $("#devEject"), mn = $("#mtpNote");
     if (ej) ej.hidden = !disk; if (mn) mn.hidden = disk || !garminTarget; };
   showEject();
@@ -2375,6 +2392,146 @@ async function renderGarminDevice(box) {
     catch (e) { setCopyMsg(e.message); ej.disabled = false; }
   };
   renderGarminCopyBtn();
+}
+// ---------- "What's on my device": our maps read on the device plugged in, their zones on the map (on demand:
+// reading a watch by MTP is slow and keeps it from the other programs meanwhile)
+const DEV_COL = "#c6ff00", DEV_EDGE = "#33691e";   // lime on a dark green edge: no other data uses it (bike exports are magenta)
+const devKind = () => isGarmin() ? "garmin" : isKaroo() ? "karoo" : "wahoo";
+const devZones = m => m.rects || (m.bbox ? [m.bbox] : []);
+function devLegend(sep) {
+  if (!map || !devMaps || !devShow || !devMaps.maps.some(m => devZones(m).length)) return "";
+  const box = d => `<span style="display:inline-block;width:14px;height:10px;border:2px ${d ? "dashed" : "solid"} ${DEV_COL};outline:1.5px solid ${DEV_EDGE};vertical-align:-2px"></span>`;
+  return sep + `${box()} maprBoy maps on the device` + (devMaps.maps.some(m => m.covered) ? ` &nbsp;·&nbsp; ${box(true)} older, covered by a newer one` : "");
+}
+const devStyle = (m, hi) => ({color: DEV_COL, weight: hi ? 4 : 2.5, dashArray: m.covered && !hi ? "6 5" : null, fill: true, fillColor: DEV_COL, fillOpacity: m._ticked ? .45 : hi ? .25 : .06, interactive: true});
+const devEdge = hi => ({color: DEV_EDGE, weight: hi ? 7 : 5, fill: false, interactive: false});
+function drawDevMaps(fit) {
+  if (!map) return;
+  if (!layerDev) layerDev = L.layerGroup();
+  layerDev.clearLayers(); devRects = {};
+  const row = $("#layDevRow"); if (row) row.hidden = !devMaps;
+  if (!devMaps && $("#devReadMsg")) $("#devReadMsg").textContent = "";
+  readBtnLabel();
+  if (!devMaps || !devShow) { map.removeLayer(layerDev); renderLegend(); return; }
+  const pts = [];
+  for (const m of devMaps.maps.filter(m => m.ours)) for (const b of devZones(m)) {
+    const edge = L.rectangle([[b[1], b[0]], [b[3], b[2]]], devEdge()).addTo(layerDev);
+    const r = L.rectangle([[b[1], b[0]], [b[3], b[2]]], devStyle(m)).addTo(layerDev); r._edge = edge;
+    r.bindTooltip(`${esc(m.name)}${m.date ? " · " + m.date : ""}${m.covered ? " · older, covered" : ""}`, {sticky: true, className: "nm"});
+    r.on("mouseover", () => hiDev(m.name, true)); r.on("mouseout", () => { r.closeTooltip(); hiDev(m.name, false); });
+    r.on("click", e => {                     // step 2: tick / untick the map in the list (step 1: the click picks tiles as usual)
+      if (!document.body.classList.contains("step2")) return;
+      const t = document.querySelector(`input[data-devdel="${CSS.escape(m.name)}"]`); if (!t) return;
+      L.DomEvent.stopPropagation(e);
+      t.checked = !t.checked; t.dispatchEvent(new Event("change"));
+      t.closest(".devrow").scrollIntoView({block: "nearest", behavior: "smooth"});
+    });
+    (devRects[m.name] = devRects[m.name] || []).push(r); pts.push([b[1], b[0]], [b[3], b[2]]);
+  }
+  layerDev.addTo(map);
+  // under the tiles to make, the exports...; among them the large zones first and the small ones on top, so that
+  // a small map inside a large one can still be pointed at (each one sent to the back, the smallest first)
+  const area = r => { const b = r.getBounds(); return (b.getEast() - b.getWest()) * (b.getNorth() - b.getSouth()); };
+  Object.values(devRects).flat().sort((a, b) => area(a) - area(b)).forEach(r => { r.bringToBack(); r._edge.bringToBack(); });
+  renderLegend();
+  if (fit && pts.length) map.fitBounds(L.latLngBounds(pts), {maxZoom: 9, padding: [20, 20]});
+}
+function hiDev(name, on) {                   // thicker, not brought to the front: the zones stay under the other layers
+  const m = devMaps && devMaps.maps.find(x => x.name === name); if (!m) return;
+  for (const r of devRects[name] || []) { r._edge.setStyle(devEdge(on)); r.setStyle(devStyle(m, on)); }
+  const row = document.querySelector(`.devrow[data-name="${CSS.escape(name)}"]`); if (row) row.classList.toggle("hi", on);
+}
+function garminChooseDevice() {                     // the Garmin to use: the kind chosen under Garmin first (Edge: a disk, watch: MTP)
+  const key = x => x.kind === "disk" ? "disk:" + x.path : "mtp", want = garminModel() === "watch" ? "mtp" : "disk";
+  const cur = garminDevs.find(x => key(x) === garminTarget), pref = garminDevs.find(x => x.kind === want);
+  if (!cur || (cur.kind !== want && pref && !garminChosen)) garminTarget = pref ? key(pref) : garminDevs.length ? key(garminDevs[0]) : "";
+}
+async function garminPickTarget() {        // step 1 has not looked for the Garmin yet: the one step 2 would pick
+  const d = await api("/api/garmin_device");
+  if (d.busy) throw new Error("The Garmin is being read already: wait for the end.");
+  garminDevs = d.devices || []; garminChooseDevice();
+  if (!garminTarget) throw new Error("No Garmin found: plug it in by USB.");
+}
+async function readDevice() {               // "Read the device" of step 1: the zones on the map, the list in step 2
+  const b = $("#btnDevRead"), msg = $("#devReadMsg");
+  if (devBusy) { msg.textContent = "The device is being read already."; return; }
+  b.disabled = true; msg.textContent = ""; msg.title = "";
+  const t0 = Date.now(), tick = () => { b.textContent = `Reading… ${Math.round((Date.now() - t0) / 1000)} s`; };
+  devBusy = {t0, text: "Reading the device…"}; renderOnDev();
+  tick(); const timer = setInterval(tick, 1000);
+  try {
+    if (isGarmin()) await garminPickTarget();
+    const name = (garminDevs.find(x => (x.kind === "disk" ? "disk:" + x.path : "mtp") === garminTarget) || {}).name || "";
+    const r = await api("/api/device_maps", {action: "read", target: garminTarget, name});
+    devMaps = r; devShow = true; const l = $("#layDev"); if (l) l.checked = true;
+    drawDevMaps(true); renderOnDev();
+    const n = r.maps.filter(m => m.ours).length;
+    msg.textContent = "";                    // the button now says which device was read (drawDevMaps)
+  } catch (e) { msg.textContent = e.message; msg.title = e.message; }
+  clearInterval(timer); devBusy = null; b.disabled = false; readBtnLabel(); renderOnDev();
+}
+function readBtnLabel() {                   // "Read the device", then "Read: Edge 530" once read (the details in its tooltip)
+  const b = $("#btnDevRead"); if (!b || b.disabled) return;
+  if (!devMaps) { b.textContent = "Read the device"; b.title = "Show on the map the maprBoy maps on the device plugged in (the list is in step 2)"; return; }
+  const n = devMaps.maps.filter(m => m.ours).length;
+  b.textContent = "Read: " + (devMaps.model || devMaps.device);
+  b.title = `${devMaps.device}: ${n || "no"} maprBoy ${devMaps.kind === "wahoo" ? "place" : "map"}${n === 1 ? "" : "s"} (the list is in step 2). Click to read it again.`;
+}
+$("#btnDevRead").onclick = readDevice;
+function renderOnDev(msg) {
+  const box = $("#onDev"); if (!box) return;
+  if (devMaps && devMaps.kind !== devKind()) { devMaps = null; drawDevMaps(); }
+  const busy = ST && ST.job && ST.job.status === "running";
+  let h = `<h3>What's on my device</h3><div class="acts"><button id="devRead"${busy || devBusy ? " disabled" : ""}>${devMaps ? "Read it again" : "Read the device"}</button>` +
+          (devMaps ? `<label class="chk inline"><input type="checkbox" id="onDevShow"${devShow ? " checked" : ""}> Show on the map</label>` : "") + "</div>";
+  if (!devMaps) h += `<p class="note">Lists the maprBoy maps on the ${devKind() === "garmin" ? "Garmin" : devKind() === "karoo" ? "Karoo" : "ELEMNT"} and shows their zones on the map${devKind() === "garmin" && garminTarget === "mtp" ? " (by MTP this takes a little while, and the watch is busy meanwhile)" : ""}.</p>`;
+  else {
+    const ours = devMaps.maps.filter(m => m.ours), others = devMaps.maps.filter(m => !m.ours);
+    const what = m => m.kind === "tiles" ? `${m.tiles.length} tile${m.tiles.length === 1 ? "" : "s"}` : m.kind === "overlay" ? `overlay${m.activity ? " " + m.activity : ""}` : m.kind === "base" ? "base map" : "";
+    h += `<p class="note">${esc(devMaps.device)}: ${ours.length ? `${ours.length} maprBoy ${devMaps.kind === "wahoo" ? "place" : "map"}${ours.length === 1 ? "" : "s"}` : "no maprBoy map"}${devMaps.others ? `, and ${devMaps.others} other ${devMaps.kind === "wahoo" ? "tile" : "map"}${devMaps.others === 1 ? "" : "s"} (not maprBoy)` : ""}.</p>`;
+    for (const m of ours) {
+      const zone = devZones(m).length ? "" : ` · <span class="note">zone unknown (no longer in your output folder)</span>`;
+      const cov = m.covered ? `<br><small class="covered">older: ${Math.round(m.covered * 100)} % of its zone is in ${esc(m.covered_by)}</small>` : "";
+      const line = `<b>${esc(m.name)}</b>${what(m) ? " · " + what(m) : ""}${m.date ? " · " + m.date : ""}${m.size > 0 ? " · " + mb(m.size) : ""}${zone}${cov}`;
+      h += m.can_delete ? `<label class="chk devrow" data-name="${esc(m.name)}"><input type="checkbox" data-devdel="${esc(m.name)}"><span>${line}</span></label>`
+                        : `<div class="devrow" data-name="${esc(m.name)}">${line}</div>`;
+    }
+    if (others.length) h += `<p class="note others">Other maps (left alone): ${others.map(m => esc(m.name) + (m.size > 0 ? " " + mb(m.size) : "")).join(", ")}</p>`;
+    if (ours.some(m => m.can_delete)) h += `<div class="acts">${ours.some(m => m.covered && m.can_delete) ? '<button class="small" id="devTickOld">Tick the older covered maps</button>' : ""}<button id="devDel" disabled>Delete the ticked maps from the device</button></div>`;
+    else if (devMaps.kind === "wahoo" && ours.length) h += `<p class="note">A tile has a fixed place on the ELEMNT: copying a newer one replaces it, so there is nothing older to delete.</p>`;
+    else if (devMaps.kind === "garmin" && !devMaps.deletable && ours.length) h += `<p class="note">On Windows, delete maps from a watch by hand in File Explorer (This PC › the watch › Internal Storage › GARMIN).</p>`;
+  }
+  h += `<div class="note" id="onDevMsg">${esc(msg || "")}</div>`;
+  box.innerHTML = h;
+  const target = () => ({target: garminTarget, name: (garminDevs.find(x => (x.kind === "disk" ? "disk:" + x.path : "mtp") === garminTarget) || {}).name || ""});
+  const call = async (body, waitText) => {
+    $("#devRead").disabled = true;
+    devBusy = {t0: Date.now(), text: waitText};
+    const tick = () => { const m = $("#onDevMsg"), r = $("#devRead"); if (r) r.disabled = true; if (m) m.textContent = `${waitText} ${Math.round((Date.now() - devBusy.t0) / 1000)} s`; };
+    tick(); const timer = setInterval(tick, 1000);
+    const del = $("#devDel"); if (del) del.disabled = true;
+    try {
+      const r = await api("/api/device_maps", Object.assign(body, target()));
+      const first = !devMaps; devMaps = r; drawDevMaps(first);
+      clearInterval(timer); devBusy = null; renderOnDev(r.deleted && r.deleted.length ? `Deleted: ${r.deleted.join(", ")}.` : "");
+    } catch (e) { clearInterval(timer); devBusy = null; renderOnDev(e.message); }
+  };
+  $("#devRead").onclick = () => call({action: "read"}, "Reading the device…");
+  const show = $("#onDevShow"); if (show) show.onchange = () => { devShow = show.checked; const l = $("#layDev"); if (l) l.checked = devShow; drawDevMaps(); };
+  const ticks = [...box.querySelectorAll("input[data-devdel]")], del = $("#devDel");
+  const sync = () => {
+    for (const t of ticks) { const m = devMaps.maps.find(x => x.name === t.dataset.devdel); if (m && m._ticked !== t.checked) { m._ticked = t.checked; (devRects[m.name] || []).forEach(r => r.setStyle(devStyle(m, false))); } }
+    const n = ticks.filter(t => t.checked).length; if (del) { del.disabled = !n; del.textContent = n ? `Delete ${n} map${n === 1 ? "" : "s"} from the device` : "Delete the ticked maps from the device"; } };
+  ticks.forEach(t => { const m = devMaps.maps.find(x => x.name === t.dataset.devdel); t.checked = !!(m && m._ticked); t.onchange = sync; });
+  sync();
+  const old = $("#devTickOld"); if (old) old.onclick = () => { ticks.forEach(t => { const m = devMaps.maps.find(x => x.name === t.dataset.devdel); t.checked = !!(m && m.covered); }); sync(); };
+  if (del) del.onclick = () => {
+    const names = ticks.filter(t => t.checked).map(t => t.dataset.devdel);
+    const karoo = devMaps.kind === "karoo" ? "\n\nTheir copies in your output folder go to karoo/removed/, so the next copy to the Karoo does not put them back." : "";
+    if (!confirm(`Delete from the device:\n${names.join("\n")}\n\nThis cannot be undone on the device.${karoo}`)) return;
+    call({action: "delete", names}, "Deleting…");
+  };
+  box.querySelectorAll(".devrow").forEach(r => { r.onmouseenter = () => hiDev(r.dataset.name, true); r.onmouseleave = () => hiDev(r.dataset.name, false); });
 }
 function copyProgress(j, shown) {
   const run = $("#devCopyRun"); if (!run) return;
@@ -2479,6 +2636,7 @@ function renderDevice() {
   $$("#devSeg button").forEach(b => { const on = b.dataset.device === S.device; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
   $("#tileFormat").value = tileFormat();
   $("#garminModel").value = garminModel();
+  if (devMaps && devMaps.kind !== devKind()) { devMaps = null; drawDevMaps(); }   // read on another kind of device
   if (document.body.classList.contains("step2")) renderDevCopy();
   const what = isGarmin() ? "Garmin" : isKaroo() ? "Karoo" : "Wahoo";
   $("#step2Label").textContent = $("#filesTitle").textContent = "Copy to the " + what;

@@ -12,7 +12,8 @@ With --replace-older, the older versions of the copied maps are deleted from the
 and kind (base, or overlay of the same activity) with an earlier date in their name. Each build has its own map ids, so
 the device lists an older version as another map (an Edge 830 kept both base maps switched on, November 2026).
 
-The maps of the last run are recorded in Output/garmin/last_run.json ("mark", the last step of a Garmin build).
+The maps of the last run are recorded in Output/garmin/last_run.json ("mark", the last step of a Garmin build), and
+the zone of each map of that folder in Output/garmin/maps.json (ondevice.py: "What's on my device").
 
 Usage: python3 -m wahoondrer.garmin.device copy --target disk:/Volumes/GARMIN | mtp [--replace-older] FILE.img [...]
        python3 -m wahoondrer.garmin.device mark --out Output/garmin NAME.img [NAME.img ...]
@@ -128,8 +129,20 @@ def parse_detect(text):
     955 Solar." comes from libmtp's own list of USB ids (a Forerunner 955 without Solar showed that name, November
     2026); the device's own name is the "Model:" line of its "Device info", used when there is one per device."""
     table = [m.group(1) for m in re.finditer(r"^Device \d+ \(VID=091e[^)]*\) is a Garmin ([^\n]+?)\.?$", text, re.M)]
-    models = [m.group(1).strip() for m in re.finditer(r"^\s*Model:\s*(\S[^\n]*)$", text, re.M)]
+    models = []                     # only the "Device info" of a Garmin: a Wahoo plugged in too shows its own (Nov. 2026)
+    for block in re.split(r"^\s*Device info:\s*$", text, flags=re.M)[1:]:
+        maker = re.search(r"^\s*Manufacturer:\s*(.+)$", block, re.M)
+        model = re.search(r"^\s*Model:\s*(\S[^\n]*)$", block, re.M)
+        if maker and model and "garmin" in maker.group(1).lower():
+            models.append(model.group(1).strip())
     return models if len(models) == len(table) else table
+
+
+def mtp_others(text):
+    """The number of MTP devices in the output of mtp-detect that are not Garmin (a Wahoo, a phone). libmtp's tools
+    (mtp-folders, mtp-files...) talk to the first device they find, which may then be that one."""
+    every = re.findall(r"^Device \d+ \(VID=([0-9a-fA-F]{4})", text, re.M)
+    return sum(v.lower() != "091e" for v in every)
 
 
 def mtp_devices():
@@ -145,7 +158,9 @@ def mtp_devices():
         r = subprocess.run(["mtp-detect"], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return []
-    return [{"kind": "mtp", "name": n} for n in parse_detect(r.stdout + r.stderr)]
+    text = r.stdout + r.stderr
+    others = mtp_others(text)
+    return [{"kind": "mtp", "name": n, "others": others} for n in parse_detect(text)]
 
 
 def status():
@@ -311,6 +326,8 @@ def mark(out_dir, names):
     with open(os.path.join(out_dir, LAST_RUN), "w", encoding="utf-8") as f:
         json.dump({"maps": [os.path.basename(n) for n in names          # a base map of open sea is not made
                             if os.path.isfile(os.path.join(out_dir, os.path.basename(n)))]}, f)
+    from .. import ondevice                                          # the zones of the maps, for "What's on my device"
+    ondevice.update_index(out_dir)
 
 
 def main(argv=None):

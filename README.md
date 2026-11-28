@@ -210,6 +210,16 @@ reading cache in `cache.json` next to it (outside the repository). The page only
 an internet connection; without it, type the tiles in the box. Step 2 copies the maps to the device, or lists the
 files to copy by hand (see also `README.txt` in the output folder).
 
+**What's on my device**: "Read the device" (in the "What to make" row, and in step 2) lists the maprBoy maps on the
+device plugged in and shows their zones on the map (lime green); the button then names the device read (e.g.
+"Read: Edge 530"). The maps are recognised by their name: a Garmin map's zone is read from the map file (kept in
+`Output/garmin/maps.json`, so it stays known once the file is deleted from the output folder), a Wahoo tile is ours
+when maprBoy's place-name `.txt` is next to it. In step 2, an older map that a newer one mostly covers is drawn
+dashed; clicking a zone ticks its map in the list, and the ticked maps can be deleted from the device (tried on an Edge
+830). The other maps on the device are listed and left alone.
+Tried on an Edge 530 and an Edge 830 (as a disk), a Forerunner 955 (MTP) and an ELEMNT Bolt v2. With a watch
+(MTP), unplug any other MTP device first, a Wahoo included: the page warns when it sees one.
+
 ## Contour lines (optional, experimental)
 Tick **Add contour lines** in step 8 (Pro mode), or use `--contour` with `scripts/build_tiles.py`. The lines come
 from the free Viewfinder Panoramas elevation data (3 arc-seconds: standard lines, not the finest SRTM 1 ones) and

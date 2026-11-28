@@ -10,7 +10,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from .. import contour, devcopy, gztiles, poi_config, update
+from .. import contour, devcopy, gztiles, ondevice, poi_config, update
 from ..garmin import device as garmin_device
 from . import jobs, native, organise, regions, scan, settings
 
@@ -504,6 +504,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise jobs.SettingsError("The automatic copy is for the Wahoo ELEMNT and the Karoo.")
                 JOB.start([jobs.copy_command(s)], "copy")
                 return self._send(200, {"started": True})
+            if path == "/api/device_maps":          # "What's on my device": read it, or delete our older maps
+                return self._send(200, device_maps(body))
             if path == "/api/device_eject":         # Garmin seen as a disk: unmount it before unplugging
                 vol = body.get("volume", "")
                 if not any(d["path"] == vol for d in garmin_device.disks()):
@@ -634,6 +636,51 @@ class Handler(BaseHTTPRequestHandler):
 _SERVER = []          # the running server, for "Quit maprBoy"
 _RESTART = []         # set by "Restart" (a development copy): the program starts again once the server has stopped
 _GARMIN_SEEN = {}     # the last answer of garmin_status()
+_READING = threading.Lock()   # "What's on my device": one reading at a time
+_MTP = threading.Lock()       # one program at a time can open a watch by MTP: the look-up (mtp-detect) or the reading
+
+
+def device_maps(body):
+    """Read the device plugged in ({"action": "read"}), or delete some of our maps from it and read it again
+    ({"action": "delete", "names": [...]}). Garmin: body "target" (disk:<volume> or mtp) and "name"."""
+    if JOB.running():
+        raise jobs.SettingsError("A job is running: wait for it to finish.")
+    if not _READING.acquire(blocking=False):
+        raise jobs.SettingsError("The device is being read already.")
+    mtp = False
+    try:
+        if settings.load().get("device") == "garmin":
+            mtp = _MTP.acquire(timeout=45)                   # a look-up running (30 s at most) ends first
+            if not mtp:
+                raise jobs.SettingsError("The watch is busy: try again in a moment.")
+        s = settings.load()
+        kind = s.get("device", "wahoo")
+        out = os.path.abspath(os.path.expanduser(s["folders"]["out"]))
+        adb = (s.get("tools") or {}).get("adb") or ""
+        names = [n for n in body.get("names") or [] if isinstance(n, str)]
+        deleted = []
+        if body.get("action") == "delete":
+            if kind == "garmin":
+                deleted = ondevice.delete_garmin(body.get("target", ""), names, log=lambda *_: None)
+            elif kind == "karoo":
+                deleted = ondevice.delete_karoo(adb, names, os.path.join(out, jobs.KAROO_DIR), log=lambda *_: None)
+            else:
+                raise jobs.SettingsError("maprBoy does not delete tiles from the ELEMNT.")
+        if kind == "garmin":
+            res = ondevice.read_garmin(body.get("target", ""), os.path.join(out, jobs.GARMIN_DIR), body.get("name", ""))
+        elif kind == "karoo":
+            res = ondevice.read_karoo(adb, os.path.join(out, jobs.KAROO_DIR))
+        else:
+            res = ondevice.read_wahoo(adb)
+        res["deleted"] = deleted
+        return res
+    except (ondevice.DeviceReadError, garmin_device.DeviceError, devcopy.CopyError, OSError,
+            subprocess.SubprocessError) as exc:
+        raise jobs.SettingsError(str(exc))
+    finally:
+        if mtp:
+            _MTP.release()
+        _READING.release()
 
 
 def garmin_status():
@@ -642,8 +689,15 @@ def garmin_status():
     the focus back); the last answer is given instead."""
     if JOB.running() and JOB.kind == "copy" and _GARMIN_SEEN:
         return _GARMIN_SEEN
+    if not _MTP.acquire(blocking=False):                     # the device is being read: the last answer, said busy
+        return dict(_GARMIN_SEEN or {"devices": [], "mtp": garmin_device.mtp_ready(), "windows": os.name == "nt"},
+                    busy=True)
+    try:
+        seen = garmin_device.status()
+    finally:
+        _MTP.release()
     _GARMIN_SEEN.clear()
-    _GARMIN_SEEN.update(garmin_device.status())
+    _GARMIN_SEEN.update(seen)
     return _GARMIN_SEEN
 
 

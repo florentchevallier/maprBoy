@@ -107,6 +107,9 @@ Details and the build recipe are in [GARMIN.md](GARMIN.md).
   size is in its properties). A map of the same name but another size brings Windows' "Replace" window, to answer
   by hand. Deleting a file from a script asked for a confirmation and then did not delete it, so on Windows maprBoy
   deletes nothing from a watch: the log lists the older versions to delete by hand.
+- With a Wahoo ELEMNT plugged in as well, nothing worked with the watch by MTP (November 2026): libmtp's tools
+  (`mtp-folders`, `mtp-files`...) talk to the first MTP device they find, and `mtp-detect` lists the Wahoo too.
+  Unplugging the Wahoo was enough; the page now warns when another MTP device is plugged in.
 - Each build has its own map ids: the device lists an older version of a map as another map (an Edge 830 kept two
   base maps switched on). "Delete the older versions" removes, after the copy, the maps of the same place and kind
   with an earlier date in their name (on a drive, and by MTP on a Mac).

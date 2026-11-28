@@ -34,6 +34,10 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(device.parse_detect(DETECT), ["Forerunner 955 Solar"])          # libmtp's list only
         info = DETECT + "Device info:\n   Manufacturer: Garmin\n   Model: Forerunner 955\n   Device version: 2905\n"
         self.assertEqual(device.parse_detect(info), ["Forerunner 955"])                  # the watch's own name
+        wahoo = "Device 1 (VID=2d9d and PID=0001) is UNKNOWN in libmtp v1.1.21.\n" + DETECT + \
+                "Device info:\n   Manufacturer: Wahoo Fitness\n   Model: ELEMNT-BOLT2\n"
+        self.assertEqual(device.parse_detect(wahoo), ["Forerunner 955 Solar"])           # not the Wahoo's name
+        self.assertEqual((device.mtp_others(wahoo), device.mtp_others(DETECT)), (1, 0))
         self.assertEqual(device.parse_folders(FOLDERS), {"GARMIN": 16777216})            # top folders only
         files = device.parse_files(FILES)
         self.assertEqual(files[0], {"id": 16779431, "name": "maprboy-old.img", "size": 5, "parent": 16777216})

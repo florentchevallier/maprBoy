@@ -71,7 +71,9 @@ button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 button.stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;margin:8px 0;padding:9px 22px}button.stop[hidden]{display:none}
 button.small{padding:3px 10px;font-size:13px}
-button.icon{padding:4px 9px}
+button.icon{padding:4px 9px}button.icon[hidden]{display:none}
+.chk.inline{display:inline-flex;align-items:center;margin:0 6px 0 0;font-size:13px;font-weight:400}.dropmsg[hidden]{display:none}
+#archNote .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}#archNote ul{margin:4px 0 0;padding-left:18px}
 button:disabled{opacity:.45;cursor:not-allowed}
 .chk{display:flex;gap:8px;align-items:flex-start;margin:7px 0}
 .chk input{margin-top:4px}
@@ -327,7 +329,8 @@ tr.rgrp.folded .gsum{display:inline}
 <section class="card pole" data-sec="wandrer">
   <h2>Wandrer <label class="onoff"><input type="checkbox" data-path="wandrer.enabled">On</label><span class="fsum" id="poleSumWandrer"></span><button type="button" class="small gpxdrop secdrop" id="dropWandrerMini" title="Drop your Wandrer .kmz files here (or click to choose them)">Drop Wandrer export</button><span class="sp"></span><div class="seg micro" data-pole="wandrer" role="group" aria-label="Simple or Pro for this section"><button type="button" data-m="simple">Simple</button><button type="button" data-m="pro">Pro</button></div></h2>
   <div class="blk" id="blkExports" data-nofold>
-  <h3>Exports<span class="sp"></span><button class="icon" id="btnReload" title="Look for new or changed files">🔄</button></h3>
+  <h3>Exports<span class="sp"></span><label class="chk inline" title="Exports fully covered by a newer export (same type, larger area, the same kinds of roads) are moved to the archive/ subfolder of your Wandrer folder. Nothing is deleted; Cancel puts them back."><input type="checkbox" data-path="organise_exports"><span>Organise my files automatically</span></label><button class="icon" id="btnTrashW" title="Send the archived exports (archive/ subfolder) to the trash" hidden>🗑️</button><button class="icon" id="btnReload" title="Look for new or changed files">🔄</button></h3>
+  <div class="dropmsg ok" id="archNote" role="status" hidden></div>
   <div class="drop" id="dropWandrer">Drop your Wandrer <b>.kmz</b> files here (or click to choose them): they are copied into your Wandrer folder, named by date, town and type, never replacing a file</div>
   <div class="blk sub" id="blkExportList" data-fold-label="List of the exports">
   <h3><span class="seg types" id="typeSeg" role="group" aria-label="Type of export"></span><span class="fsum" id="blkSumExports"></span></h3>
@@ -388,7 +391,7 @@ tr.rgrp.folded .gsum{display:inline}
 <section class="card pole" data-sec="squadrats">
   <h2>Squadrats <label class="onoff"><input type="checkbox" data-path="squadrats.enabled">On</label><span class="fsum" id="poleSumSq"></span><button type="button" class="small gpxdrop secdrop" id="dropSquadratsMini" title="Drop a Squadrats .kml file here (or click to choose it)">Drop Squadrats export</button><span class="sp"></span><div class="seg micro" data-pole="squadrats" role="group" aria-label="Simple or Pro for this section"><button type="button" data-m="simple">Simple</button><button type="button" data-m="pro">Pro</button></div></h2>
   <div class="blk" id="blkSqFile" data-nofold>
-  <h3>File <span class="fsum" id="blkSumSqFile"></span><span class="sp"></span><button class="icon" id="btnReload2" title="Look for a newer file">🔄</button></h3>
+  <h3>File <span class="fsum" id="blkSumSqFile"></span><span class="sp"></span><button class="icon" id="btnTrashS" title="Send the Squadrats files that are not used to the trash (all but the most recent one and the one chosen)" hidden>🗑️</button><button class="icon" id="btnReload2" title="Look for a newer file">🔄</button></h3>
   <div class="drop" id="dropSquadrats">Drop a Squadrats <b>.kml</b> file here (or click to choose it): it is copied into your Squadrats folder, never replacing a file; the most recent one is used</div>
     <p class="note" id="sqFile"></p>
   <label class="row pro-only" style="grid-template-columns:150px 1fr">File to use<select id="sqSel" data-path="squadrats.file"></select></label>
@@ -1693,6 +1696,33 @@ $("#mapLocate").onclick = () => {
   }, {timeout: 30000, maximumAge: 600000, enableHighAccuracy: false});
 };
 $("#btnReload").onclick = $("#btnReload2").onclick = async () => { await refresh(); await rescan(); };
+// ---------- tidy folders: the note after an automatic move to archive/, and the 🗑️ buttons (organise.py)
+function renderOrganise() {
+  const moved = ST.archived || [], note = $("#archNote");
+  note.hidden = !moved.length;
+  if (moved.length) note.innerHTML = `${moved.length} file${moved.length > 1 ? "s were" : " was"} moved to <b>archive/</b> in your Wandrer folder: ` +
+    `${moved.length > 1 ? "each one is" : "it is"} covered by a newer export.<ul>` + moved.map(m => `<li>${esc(m.name)} <small>→ ${esc(m.by)}</small></li>`).join("") + "</ul>" +
+    '<div class="actions"><button class="small" data-arch="ok">OK</button><button class="small" data-arch="undo">Cancel</button><button class="small" data-arch="never">Cancel and never do it again</button></div>';
+  $$("[data-arch]", note).forEach(b => b.onclick = async () => {
+    try { await api("/api/archive", {action: b.dataset.arch}); } catch (e) { note.textContent = e.message; return; }
+    await refresh();
+  });
+  $("#btnTrashW").hidden = !ST.archive_count;
+  $("#btnTrashS").hidden = !ST.squadrats_unused;
+}
+async function trash(kind) {
+  const what = kind === "wandrer" ? "archived Wandrer exports" : "Squadrats files that are not used";
+  try {
+    const files = (await api("/api/trash", {kind, list: true})).files;
+    if (!files.length) return;
+    if (!confirm(`Send these ${files.length} ${what} to the trash?\n\n` + files.map(f => "• " + f.name).join("\n") + "\n\nYou can get them back from the trash.")) return;
+    const r = await api("/api/trash", {kind, names: files.map(f => f.name)});
+    if (r.failed.length) alert("Not sent to the trash:\n" + r.failed.join("\n"));
+  } catch (e) { alert(e.message); }
+  await refresh();
+}
+$("#btnTrashW").onclick = e => { e.stopPropagation(); trash("wandrer"); };
+$("#btnTrashS").onclick = e => { e.stopPropagation(); trash("squadrats"); };
 window.addEventListener("focus", () => { if (S && (S.folders.wandrer || S.folders.squadrats)) rescan(); });
 
 // ---------- environment (the Python running this page must have what the build imports)
@@ -2492,7 +2522,7 @@ async function refresh(keepMap) {
   if (!unsaved) S = fresh.settings; else ST.settings = S;
   const tiles = S.tiles.map(t => { const p = String(t).split("/").map(Number); return p.length === 2 && p.every(Number.isInteger) ? wrapTile(p).join("/") : t; });
   if (tiles.join() !== S.tiles.join()) { S.tiles = [...new Set(tiles)]; scheduleSave(false); }   // tiles clicked before the fix
-  renderInputs(); renderDevice(); renderActivity(); renderExports(); renderDerived(); renderEnv();
+  renderInputs(); renderDevice(); renderActivity(); renderExports(); renderDerived(); renderEnv(); renderOrganise();
   if (!keepMap) { renderOsm().catch(() => {}); renderContour(); }
   renderPois();
 }

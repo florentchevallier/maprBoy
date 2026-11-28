@@ -170,19 +170,20 @@ class Scanner:
         with self.lock:
             return dict(self._state)
 
-    def start(self, folder, geocode=True):
+    def start(self, folder, geocode=True, after=None):
+        """after(): called once the exports are read (before the town names are looked up)."""
         with self.lock:
             if self._state["running"]:
                 return False
             self._state = {"running": True, "done": 0, "total": 0, "current": "", "phase": "reading"}
-        threading.Thread(target=self._run, args=(folder, geocode), daemon=True).start()
+        threading.Thread(target=self._run, args=(folder, geocode, after), daemon=True).start()
         return True
 
     def _set(self, **kw):
         with self.lock:
             self._state.update(kw)
 
-    def _run(self, folder, geocode):
+    def _run(self, folder, geocode, after=None):
         try:
             files = _files(folder, (".kmz", ".kml"))
             pending = [p for p in files if cached_info(p) is None]
@@ -191,6 +192,12 @@ class Scanner:
                 self._set(current=f"{os.path.basename(p)} ({os.path.getsize(p) // 1024 // 1024 or 1} MB)", done=i - 1)
                 describe_export(p)
             self._set(done=len(pending), current="")
+            if after:
+                try:
+                    after()
+                except Exception:          # tidying the folder must never stop the reading
+                    pass
+                files = _files(folder, (".kmz", ".kml"))
             if geocode:
                 todo = [cached_info(p) for p in files]
                 todo = [i for i in todo if i and i.get("hub") and i.get("place") is None]

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .. import contour, devcopy, gztiles, poi_config, update
 from ..garmin import device as garmin_device
-from . import jobs, native, regions, scan, settings
+from . import jobs, native, organise, regions, scan, settings
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 JOB = jobs.Job()
@@ -71,6 +71,8 @@ def state(s):
             "activities": sorted({i["activity"] for i in infos if i.get("activity")}),
             "pending": sum(1 for i in infos if i.get("pending")),
             "squadrats": sq, "squadrats_used": chosen["name"] if chosen else "",
+            "archived": organise.last(), "archive_count": len(organise.archived_exports(s["folders"]["wandrer"])),
+            "squadrats_unused": len(organise.unused_squadrats(sq, s["squadrats"]["file"])),
             "scan": SCANNER.status(), "job": JOB.snapshot(0), "env": jobs.check_environment(),
             "garmin_missing": jobs.garmin_missing(s) if s.get("device") == "garmin" else [],
             "karoo_missing": jobs.karoo_missing(s) if s.get("device") == "karoo" else []}
@@ -393,8 +395,38 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if path == "/api/scan":
                 s = settings.load()
-                started = SCANNER.start(s["folders"]["wandrer"], s["geocode"])
+                folder = s["folders"]["wandrer"]
+                tidy = (lambda: organise.archive_covered(os.path.expanduser(folder), scan.scan_wandrer(folder),
+                                                         keep=s.get("organise_keep") or [])) \
+                    if s.get("organise_exports", True) and folder else None
+                started = SCANNER.start(folder, s["geocode"], after=tidy)
                 return self._send(200, {"started": started})
+            if path == "/api/archive":                # the note after an automatic move: ok / undo / undo and never again
+                if body.get("action") == "ok":
+                    organise.dismiss()
+                    return self._send(200, {"ok": True})
+                back = organise.undo()
+                s = settings.load()
+                s["organise_keep"] = sorted(set(s.get("organise_keep") or []) | set(back))   # not moved again
+                if body.get("action") == "never":
+                    s["organise_exports"] = False
+                settings.save(s)
+                return self._send(200, {"back": back})
+            if path == "/api/trash":                  # 🗑️: the archived Wandrer exports or the unused Squadrats files
+                s = settings.load()
+                cand = organise.archived_exports(s["folders"]["wandrer"]) if body.get("kind") == "wandrer" else \
+                    organise.unused_squadrats(scan.squadrats_files(s["folders"]["squadrats"]), s["squadrats"]["file"])
+                if body.get("list"):
+                    return self._send(200, {"files": [{"name": f["name"], "size": f["size"]} for f in cand]})
+                names, done, failed = set(body.get("names") or []), [], []
+                for f in cand:
+                    if f["name"] in names:
+                        try:
+                            organise.to_trash(f["path"])
+                            done.append(f["name"])
+                        except OSError as exc:
+                            failed.append(f"{f['name']}: {exc}")
+                return self._send(200, {"trashed": done, "failed": failed})
             if path == "/api/pick_folder":
                 try:
                     chosen = native.pick_folder(body.get("prompt", "Choose a folder"), body.get("start", ""))

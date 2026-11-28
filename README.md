@@ -164,7 +164,10 @@ with the command to fix it; a newer WMC only shows a note (it may work, it was n
    Pro mode adds "all types" (mix). Reading big files takes a while the first time
    (a progress bar is shown); results are cached. Files dropped on the page are copied into your Wandrer folder
    and named `wandrer-<date>-<town>-<type>.kmz` (date and type read inside the file; `-2`, `-3`... rather than
-   replacing a file; a file already there is not copied again).
+   replacing a file; a file already there is not copied again). With "Organise my files automatically" (on by default),
+   an export fully covered by a newer one (same type, larger area, the same kinds of roads) is moved to the `archive/`
+   subfolder after each reading of the folder; a note lists the moves and can undo them. 🗑️ sends the archived exports,
+   or the Squadrats files that are not used, to the system trash.
 3. **Tiles**: click the map (zoom-8 tiles), or use the tiles of your exports. Buttons: zoom to your data, my location.
 4. **Wandrer layer** / 5. **Squadrats layer**: options. The **Simple / Pro** switch (top right) shows more
    options and the numbers inside each export. Each section also has its own small selector (Follow the button /

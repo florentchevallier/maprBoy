@@ -77,6 +77,8 @@ DEFAULTS = {
               "osmosis": ""},        # path of osmosis (Karoo maps); "" = found in the PATH
     "tile_format": "lzma",           # Wahoo tiles: "lzma" (most ELEMNTs) | "gz" (Output/wahoondrer_maps_gz/, e.g. an old Roam v1)
     "garmin_model": "edge",          # Garmin: "edge" (bike computer) | "watch": the default look of the roads
+    "organise_exports": True,        # Wandrer exports covered by a newer one go to the archive/ subfolder (organise.py)
+    "organise_keep": [],             # ... except these file names, put back by the user with Cancel
     "osm_max_days": 14,              # WMC renews the OSM regions older than this (days); 0 = never (shared by the devices)
 }
 

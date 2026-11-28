@@ -523,6 +523,10 @@ def garmin_commands(s, export_infos, squadrats_file, look_up=True):
     if use_wandrer:
         check_roads(w)
     use_base = bool(b.get("garmin_base", True))
+    keep_base = not use_base and bool(b.get("garmin_keep_base"))      # the base map on the device stays: no POIs
+    overlay_pois = not use_base and not keep_base
+    if keep_base and not (use_wandrer or use_squadrats):
+        raise SettingsError("Nothing to make: with the base map on the device kept, turn on Wandrer or Squadrats.")
     bbox = garmin_bbox(s, export_infos)
     box = ",".join(str(v) for v in bbox)
     cmds = []
@@ -536,20 +540,22 @@ def garmin_commands(s, export_infos, squadrats_file, look_up=True):
     if q["enabled"] and not squadrats_file:
         cmds.append(("No Squadrats file: the layer is left out",
                      [py, "-c", "print('! Squadrats: no KML file found in the Squadrats folder, so this layer is left out.')"]))
-    # the POIs need the OSM data, in the base map or in the overlay
-    try:
-        regions.ensure_catalog()
-    except OSError as exc:
-        raise SettingsError(f"Geofabrik's region list could not be downloaded: {exc}")
-    keys = regions.regions_for_bbox(bbox)
-    if not keys:
-        raise SettingsError("No OpenStreetMap region covers this area.")
-    osm = [regions.region_path(k) for k in keys]
-    cmds.append(("Get the OpenStreetMap data (" + ", ".join(regions.pretty_name(k) for k in keys) + ")",
-                 [py, "-m", "wahoondrer.gui.regions", "--fetch", *keys,
-                  "--max-days", str(settings_mod.osm_max_days(s))]))
+    # the POIs need the OSM data, in the base map or in the overlay (none when only the overlay is updated)
+    osm = []
+    if use_base or overlay_pois:
+        try:
+            regions.ensure_catalog()
+        except OSError as exc:
+            raise SettingsError(f"Geofabrik's region list could not be downloaded: {exc}")
+        keys = regions.regions_for_bbox(bbox)
+        if not keys:
+            raise SettingsError("No OpenStreetMap region covers this area.")
+        osm = [regions.region_path(k) for k in keys]
+        cmds.append(("Get the OpenStreetMap data (" + ", ".join(regions.pretty_name(k) for k in keys) + ")",
+                     [py, "-m", "wahoondrer.gui.regions", "--fetch", *keys,
+                      "--max-days", str(settings_mod.osm_max_days(s))]))
     pois = poi_args(s)
-    if use_wandrer or use_squadrats or not use_base:
+    if use_wandrer or use_squadrats or overlay_pois:
         f, label, fid, mapname = names["overlay"]
         a = [py, os.path.join(REPO, "scripts", "build_garmin.py"), "--mkgmap", jar,
              # "--bbox=W,..." in one piece: a west of Greenwich starts with "-", and argparse would take
@@ -580,10 +586,10 @@ def garmin_commands(s, export_infos, squadrats_file, look_up=True):
             a += ["--squadrats", squadrats_file, "--squadrats-levels", ",".join(levels),
                   "--squadrats-buffer", str(int(q["buffer"])),
                   "--squadrats-big-scope", q.get("big_scope", "all"), "--squadrats-small-scope", q["small_scope"]]
-        if not use_base:
+        if overlay_pois:
             a += ["--pois", *[x for f in osm for x in ("--osm", f)], *pois]
         what = " + ".join(n for n, on in (("Wandrer", use_wandrer), ("Squadrats", use_squadrats),
-                                          ("POIs", not use_base)) if on)
+                                          ("POIs", overlay_pois)) if on)
         cmds.append((f"Make the Garmin overlay ({what})", a))
     if use_base:
         f, label, fid, mapname = names["base"]

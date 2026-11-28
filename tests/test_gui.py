@@ -1676,6 +1676,16 @@ class GarminCommandTests(_AreaFixture, unittest.TestCase):
         self.assertIn("--osm", overlay)
         self.assertFalse(any("base" in t for t, _ in cmds))
 
+    def test_keep_the_base_map_on_the_device(self):
+        cmds = jobs.garmin_commands(self.s(build={"garmin_base": False, "garmin_keep_base": True}), [self.EXP], None)
+        overlay = next(a for t, a in cmds if "build_garmin.py" in " ".join(a))
+        self.assertNotIn("--pois", overlay)                          # the POIs are in the base map on the device
+        self.assertFalse(any("base" in t or t.startswith("Get the OpenStreetMap") for t, _ in cmds))
+        self.assertEqual(jobs.fetch_keys(cmds), ([], 0))             # nothing to download, no continent question
+        with self.assertRaises(jobs.SettingsError):                  # nothing to make without Wandrer or Squadrats
+            jobs.garmin_commands(self.s(build={"garmin_base": False, "garmin_keep_base": True},
+                                        wandrer={"enabled": False}), [self.EXP], None)
+
     def test_street_names_and_nothing_to_make(self):
         base = jobs.garmin_commands(self.s(build={"street_names": True}, wandrer={"enabled": False}), [self.EXP], None)
         self.assertEqual(len(base), 3)                         # no overlay: OSM data, the base map, the note

@@ -77,7 +77,8 @@ The installer was tested on Windows 10 (a virtual machine) and Windows 11.
 ## Updates
 The installers install the latest release published on GitHub (the main branch while there is none) and note
 which one in `maprBoy-app/code/VERSION`. Once a day the page asks GitHub which release is the latest (nothing about
-you is sent); when it is newer, a note at the top of the page offers to **Update**. Update stops the page, opens a
+you is sent); when it is newer, a note at the top of the page offers to **Update**, and its "What's new" shows the text of every
+release you have missed, the newest first. Update stops the page, opens a
 terminal window that runs the installer again for the same folder (settings and data are kept), then starts
 maprBoy again with a new page. The check can be turned off, or done at once with "Check now", in the settings (⚙,
 "maprBoy"). A copy installed before this existed has no `VERSION` file: run the installer once by hand. Installed from a

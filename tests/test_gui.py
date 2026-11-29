@@ -1721,6 +1721,21 @@ class GarminCommandTests(_AreaFixture, unittest.TestCase):
         self.assertTrue(n["base"][0].startswith("maprboy-Munich-"))
         self.assertEqual(jobs.garmin_place(self.s(), exps, (11.44, 48.04, 11.46, 48.06)), "Smallcity")
 
+    def test_named_after_the_wandrer_part_of_the_area(self):
+        area = (10.0, 47.0, 17.0, 50.0)
+        exps = [{"bbox": [11.0, 47.8, 11.8, 48.4]}, {"bbox": [11.5, 48.2, 12.2, 48.9]}]
+        self.assertEqual(jobs.wandrer_bbox(exps, area), (11.0, 47.8, 12.2, 48.9))
+        self.assertEqual(jobs.wandrer_bbox([{"bbox": [9.0, 46.0, 11.0, 48.0]}], area), (10.0, 47.0, 11.0, 48.0))   # cut
+        self.assertEqual(jobs.wandrer_bbox([{"bbox": [1.0, 1.0, 2.0, 2.0]}], area), area)       # outside: the area
+        self.assertEqual(jobs.wandrer_bbox([{}], area), area)
+        seen = []
+        real = jobs.garmin_names
+        with mock.patch.object(jobs, "garmin_names", lambda s, infos, box, **k: seen.append(box) or real(s, infos, box, **k)):
+            jobs.garmin_commands(self.s(), [self.EXP], None, look_up=False)
+            jobs.garmin_commands(self.s(wandrer={"enabled": False}), [self.EXP], None, look_up=False)
+        self.assertEqual(seen[0], jobs.wandrer_bbox([self.EXP], jobs.garmin_bbox(self.s(), [self.EXP])))
+        self.assertEqual(seen[1], jobs.garmin_bbox(self.s(wandrer={"enabled": False}), [self.EXP]))   # no roads: the area
+
     def test_ids_differ_between_builds(self):
         from wahoondrer.garmin import ids
         a, b = ids.build_ids(1_000_000_000), ids.build_ids(1_000_000_060)

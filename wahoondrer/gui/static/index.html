@@ -86,7 +86,7 @@ label.chk[hidden]{display:none}
 .envwarn{border:1px solid var(--bad);border-left-width:5px;border-radius:10px;background:var(--card);padding:12px 16px;font-size:14px}
 .envwarn b{color:var(--bad)}
 .envnote{border-color:#c98a00;font-size:13px}
-.relnotes{font-size:13.5px;line-height:1.45;flex-basis:100%;margin:0 0 8px}.relnotes h4{margin:8px 0 2px;font-size:13.5px}.relnotes ul{margin:2px 0;padding-left:20px}.relnotes p{margin:4px 0}.relnotes summary{cursor:pointer}.relnotes[hidden]{display:none}
+.relnotes{font-size:13.5px;line-height:1.45;flex-basis:100%;margin:0 0 8px}.relnotes h4{margin:8px 0 2px;font-size:13.5px}.relnotes h3.relver{margin:12px 0 2px;font-size:15px;border-bottom:1px solid #ddd;padding-bottom:2px}.relnotes ul{margin:2px 0;padding-left:20px}.relnotes p{margin:4px 0}.relnotes summary{cursor:pointer}.relnotes[hidden]{display:none}
 dialog .relnotes ul{list-style:disc;max-height:none;overflow:visible;border:0;border-radius:0;padding-left:20px;margin:2px 0}dialog .relnotes li{padding:0;cursor:auto;border:0}dialog .relnotes li:hover{background:none}   /* not the folder lists of the dialog */
 .updnote{border-color:var(--accent,#2a7de1);display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.updnote .sp{flex:1}.updnote b{color:inherit}.updnote[hidden]{display:none}
 table{border-collapse:collapse;width:100%;font-size:13.5px}
@@ -1821,7 +1821,7 @@ function mdLite(md) {
     const line = raw.trim(), item = line.match(/^[-*]\s+(.*)/), head = line.match(/^#{1,6}\s+(.*)/);
     if (!item && list) { out.push("</ul>"); list = false; }
     if (item) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(item[1])}</li>`); }
-    else if (head) out.push(`<h4>${inline(head[1])}</h4>`);
+    else if (head) out.push(/^#\s/.test(line) ? `<h3 class="relver">${inline(head[1])}</h3>` : `<h4>${inline(head[1])}</h4>`);   // # maprBoy X.Y.Z, then ## New...
     else if (line) out.push(`<p>${inline(line)}</p>`);
   }
   if (list) out.push("</ul>");
@@ -1839,8 +1839,9 @@ function renderUpdate() {
     (u.can_update ? '<button type="button" class="primary" data-upd="run">Update</button>' : "") + '<button type="button" data-upd="later">Later</button>' +
     (u.notes && updOpen ? `<div class="relnotes">${mdLite(u.notes)}${u.url ? `<p><a href="${esc(u.url)}" target="_blank" rel="noopener">See it on GitHub</a></p>` : ""}</div>` : "");
   const rn = $("#updNotes");                     // in the settings: the text of the latest release, folded
-  rn.hidden = !(u && u.notes && u.latest);
-  if (!rn.hidden) { $("summary", rn).textContent = `What's new in maprBoy ${u.latest.replace(/^v/, "")}`; $("div", rn).innerHTML = mdLite(u.notes); }
+  const latestNotes = u && (u.latest_notes ?? u.notes);
+  rn.hidden = !(u && latestNotes && u.latest);
+  if (!rn.hidden) { $("summary", rn).textContent = `What's new in maprBoy ${u.latest.replace(/^v/, "")}`; $("div", rn).innerHTML = mdLite(latestNotes); }
   run.hidden = !(u && u.newer && u.can_update);
   if (!u) { st.textContent = ""; return; }
   if (!u.current) { st.textContent = "This is a development copy (not installed with the installer): it is not checked for new versions."; return; }

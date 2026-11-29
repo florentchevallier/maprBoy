@@ -475,6 +475,18 @@ def fetch_keys(cmds):
     return keys, max_days
 
 
+def wandrer_bbox(export_infos, bbox):
+    """The part of the area `bbox` that the exports cover (the union of their boxes, cut to the area): where the
+    Wandrer roads of the overlay are. The maps of a run are named after the biggest place there, not in the whole
+    area (a large base map around Munich was named "Vienna", November 2026). `bbox` when no export box is inside."""
+    boxes = [i["bbox"] for i in export_infos if i.get("bbox")]
+    if not boxes:
+        return bbox
+    w, s, e, n = (max(min(b[0] for b in boxes), bbox[0]), max(min(b[1] for b in boxes), bbox[1]),
+                  min(max(b[2] for b in boxes), bbox[2]), min(max(b[3] for b in boxes), bbox[3]))
+    return (w, s, e, n) if w < e and s < n else bbox
+
+
 def map_activity(export_infos):
     """bike / foot / combined of the exports used (from their inner file name), "all" when they differ (the "all
     types" choice), "" when unknown: put after the place in the names of the maps that hold Wandrer roads."""
@@ -536,7 +548,9 @@ def garmin_commands(s, export_infos, squadrats_file, look_up=True):
             cmds.append(skipped_note(py, [i for i in export_infos if i not in near]))
             exports = [i["path"] for i in near]
             use_wandrer = bool(exports)
-    names = garmin_names(s, export_infos, bbox, activity=map_activity(near) if use_wandrer else "", look_up=look_up)
+    # named after the biggest place where the Wandrer roads are (the base map of the run too); without them, the area
+    names = garmin_names(s, export_infos, wandrer_bbox(near, bbox) if use_wandrer else bbox,
+                         activity=map_activity(near) if use_wandrer else "", look_up=look_up)
     if q["enabled"] and not squadrats_file:
         cmds.append(("No Squadrats file: the layer is left out",
                      [py, "-c", "print('! Squadrats: no KML file found in the Squadrats folder, so this layer is left out.')"]))

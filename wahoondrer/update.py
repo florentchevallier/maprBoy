@@ -19,7 +19,7 @@ import urllib.request
 from . import home
 
 REPO = "florentchevallier/maprboy"
-API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
+API_RELEASES = f"https://api.github.com/repos/{REPO}/releases?per_page=15"    # newest first
 RAW = f"https://raw.githubusercontent.com/{REPO}/main"
 CODE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = "update_check.json"
@@ -57,19 +57,38 @@ def is_newer(latest, installed):
 
 
 NOTES_MAX = 20000                                 # characters of the release text kept for the page
+RELEASES_KEPT = 10                                # the releases whose text is kept: someone may have skipped several
+
+
+def releases_of(data):
+    """[{"tag", "url", "notes"}] of GitHub's list of releases, newest version first: no draft, no pre-release, only
+    tags that are version numbers (update.parse)."""
+    out = []
+    for r in data if isinstance(data, list) else []:
+        if not isinstance(r, dict) or r.get("draft") or r.get("prerelease") or not parse(r.get("tag_name")):
+            continue
+        notes = r.get("body") if isinstance(r.get("body"), str) else ""
+        out.append({"tag": r["tag_name"], "url": r.get("html_url"), "notes": notes[:NOTES_MAX]})
+    out.sort(key=lambda r: parse(r["tag"]), reverse=True)
+    return out[:RELEASES_KEPT]
 
 
 def _fetch_latest(timeout=8):
-    req = urllib.request.Request(API_LATEST, headers={"Accept": "application/vnd.github+json", "User-Agent": "maprBoy"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            data = json.load(r)
-    except urllib.error.HTTPError as e:
-        if e.code == 404:                             # no release published yet
-            return {"tag": None, "url": None}
-        raise
-    notes = data.get("body") if isinstance(data.get("body"), str) else ""
-    return {"tag": data.get("tag_name"), "url": data.get("html_url"), "notes": notes[:NOTES_MAX]}
+    req = urllib.request.Request(API_RELEASES, headers={"Accept": "application/vnd.github+json", "User-Agent": "maprBoy"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        rels = releases_of(json.load(r))
+    if not rels:                                      # no release published yet
+        return {"tag": None, "url": None}
+    return {**rels[0], "releases": rels}
+
+
+def missed_notes(info, installed):
+    """The text to read before updating: the notes of every release newer than the one installed, newest first,
+    each under a "# maprBoy X.Y.Z" title when there are several; the latest release's own text otherwise."""
+    missed = [r for r in info.get("releases") or [] if is_newer(r.get("tag"), installed) and r.get("notes")]
+    if len(missed) < 2:
+        return missed[0]["notes"] if missed else info.get("notes") or ""
+    return "\n\n".join(f"# maprBoy {r['tag'].lstrip('v')}\n{r['notes']}" for r in missed)
 
 
 def _read_cache():
@@ -95,13 +114,14 @@ def latest(force=False, now=None, fetch=_fetch_latest):
     it is not retried at every page load."""
     now = time.time() if now is None else now
     kept = _read_cache()
-    if not force and kept and 0 <= now - kept.get("checked", 0) < DAY:
+    old_format = kept.get("tag") and "releases" not in kept         # kept by a version that read the latest release only
+    if not force and kept and not old_format and 0 <= now - kept.get("checked", 0) < DAY:
         return kept
     try:
-        info = {**fetch(), "checked": now}
+        info = {"releases": [], **fetch(), "checked": now}
     except (OSError, ValueError) as e:                # offline, GitHub down, rate limit, bad answer: tried again tomorrow
-        info = {"tag": kept.get("tag"), "url": kept.get("url"), "notes": kept.get("notes", ""), "checked": now,
-                "error": str(e) or e.__class__.__name__}
+        info = {"tag": kept.get("tag"), "url": kept.get("url"), "notes": kept.get("notes", ""),
+                "releases": kept.get("releases", []), "checked": now, "error": str(e) or e.__class__.__name__}
     _write_cache(info)
     return info
 
@@ -123,8 +143,10 @@ def status(enabled=True, force=False, **kw):
     if installed is None or not (enabled or force):
         return out
     info = latest(force=force, **kw)
-    out.update(latest=info.get("tag"), url=info.get("url"), notes=info.get("notes") or "", checked=info.get("checked"),
-               error=info.get("error"), newer=is_newer(info.get("tag"), installed))
+    # notes: all the releases missed (the banner of an update); latest_notes: the latest one alone (the settings)
+    out.update(latest=info.get("tag"), url=info.get("url"), notes=missed_notes(info, installed),
+               latest_notes=info.get("notes") or "", checked=info.get("checked"), error=info.get("error"),
+               newer=is_newer(info.get("tag"), installed))
     return out
 
 

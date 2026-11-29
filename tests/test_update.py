@@ -57,6 +57,13 @@ class CheckTest(unittest.TestCase):
         update.latest(now=1000 + 3600 + update.DAY, fetch=self.fetch)
         self.assertEqual(self.calls, 3)
 
+    def test_an_answer_kept_without_the_list_is_asked_again(self):
+        update._write_cache({"tag": "v1.1", "notes": "old", "checked": 1000})       # from a version before the list
+        update.latest(now=1060, fetch=lambda: {"tag": "v1.1", "notes": "x", "releases": []})
+        self.assertIn("releases", update._read_cache())
+        update.latest(now=1120, fetch=self.fetch)                                    # then kept for a day again
+        self.assertEqual(self.calls, 0)
+
     def test_offline_keeps_the_last_answer(self):
         update.latest(now=1000, fetch=self.fetch)
 
@@ -86,6 +93,21 @@ class CheckTest(unittest.TestCase):
         off = update.status(enabled=False, code_dir=code, fetch=self.fetch)
         self.assertNotIn("latest", off)
         self.assertEqual(update.status(enabled=False, force=True, code_dir=code, fetch=self.fetch)["latest"], "v1.1")
+
+    def test_notes_of_every_release_missed(self):
+        data = [{"tag_name": "v1.2.0", "html_url": "u120", "body": "## New\n- C"},
+                {"tag_name": "v1.3.0-beta", "prerelease": True, "body": "beta"},
+                {"tag_name": "v1.1.1", "html_url": "u111", "body": "## Fixed\n- B"},
+                {"tag_name": "v1.1.0", "html_url": "u110", "body": "## New\n- A"},
+                {"tag_name": "draft", "draft": True}]
+        rels = update.releases_of(data)
+        self.assertEqual([r["tag"] for r in rels], ["v1.2.0", "v1.1.1", "v1.1.0"])
+        info = {**rels[0], "releases": rels}
+        self.assertEqual(update.missed_notes(info, "v1.1.0"),
+                         "# maprBoy 1.2.0\n## New\n- C\n\n# maprBoy 1.1.1\n## Fixed\n- B")
+        self.assertEqual(update.missed_notes(info, "v1.1.1"), "## New\n- C")          # one missed: its text alone
+        self.assertEqual(update.missed_notes(info, "v1.2.0"), "## New\n- C")          # up to date: the latest one
+        self.assertEqual(update.missed_notes({"notes": "old cache"}, "v1.0"), "old cache")   # a cache without the list
 
     def test_development_copy(self):
         code = self.make_install(None)

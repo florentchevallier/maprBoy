@@ -152,6 +152,16 @@ total 3
         self.assertFalse(m["can_delete"])
 
 
+class AdbTest(unittest.TestCase):
+    def test_not_plugged_and_not_authorised_differ(self):
+        with mock.patch.object(ondevice.devcopy, "find_adb", return_value="adb"):
+            for devs, words in (([], "No device found"), ([{"serial": "A", "state": "unauthorized"}], "not authorised")):
+                with mock.patch.object(ondevice.devcopy, "devices", return_value=devs):
+                    with self.assertRaises(ondevice.DeviceReadError) as e:
+                        ondevice._adb("")
+                    self.assertIn(words, str(e.exception))
+
+
 class KarooTest(unittest.TestCase):
     def test_zone_from_local_copy_or_device(self):
         with tempfile.TemporaryDirectory() as out:

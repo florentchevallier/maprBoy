@@ -260,9 +260,12 @@ def _adb(adb_path):
     adb = devcopy.find_adb(adb_path)
     if not adb:
         raise DeviceReadError("adb not found: install it (macOS: brew install android-platform-tools).")
-    ready = [d for d in devcopy.devices(adb) if d["state"] == "device"]
-    if not ready:
-        raise DeviceReadError("No device plugged in and authorised (adb).")
+    devs = devcopy.devices(adb)
+    ready = [d for d in devs if d["state"] == "device"]
+    if not devs:
+        raise DeviceReadError("No device found: plug it in by USB.")
+    if not ready:                                 # the same case as in step 2, which says how to authorise it
+        raise DeviceReadError("The device is plugged in but not authorised yet: see step 2.")
     return devcopy.Adb(adb, ready[0]["serial"]), ready[0]["serial"]
 
 

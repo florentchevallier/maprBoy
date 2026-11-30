@@ -241,7 +241,8 @@ button.fold.sm{width:20px;height:20px;margin:0 5px 0 -5px}button.fold.sm svg{wid
 .card.folded h2{margin-bottom:0}
 .fsum{display:none;font-weight:400;font-size:12.5px;color:var(--mute)}
 .card.folded .fsum{display:inline}
-.secdrop{display:none;font-weight:400;margin-left:10px}.card.folded .secdrop{display:inline-flex}   /* a folded section still takes a new export */
+.secdrop{display:none;font-weight:400;margin-left:10px}.card.folded .secdrop{display:inline-flex}
+.secgo{display:none;margin-left:12px;padding:4px 16px}.card.folded .secgo{display:inline-flex}   /* "Make the maps" folded: its button stays at hand   /* a folded section still takes a new export */
 #map.dropover{outline:2px dashed var(--accent);outline-offset:-2px}
 tr.rgrp{cursor:pointer}
 tr.rgrp .gsum{display:none;color:var(--mute);font-size:12.5px;white-space:nowrap}
@@ -483,7 +484,7 @@ tr.rgrp.folded .gsum{display:inline}
   <div class="note" id="mapLegend"></div>
 </section>
 <section class="card" data-sec="make">
-  <h2>Make the maps<span class="sp"></span><div class="seg micro" data-pole="make" role="group" aria-label="Simple or Pro for this section"><button type="button" data-m="simple">Simple</button><button type="button" data-m="pro">Pro</button></div></h2>
+  <h2>Make the maps<button type="button" class="primary small secgo" id="btnGoMini" title="Make the maps (the same as the button inside)">Go</button><span class="sp"></span><div class="seg micro" data-pole="make" role="group" aria-label="Simple or Pro for this section"><button type="button" data-m="simple">Simple</button><button type="button" data-m="pro">Pro</button></div></h2>
   <p class="sumline" id="makeSum"></p>
   <div class="makerow">
     <button id="btnRun" class="primary">Make the maps</button>
@@ -1968,6 +1969,9 @@ async function tick() {
     watchingRun = false; }
 }
 $("#btnRun").onclick = () => start("run"); $("#btnPlan").onclick = () => start("plan");
+$("#btnGoMini").onclick = () => { if (!$("#btnRun").disabled) $("#btnRun").click(); };
+new MutationObserver(() => { $("#btnGoMini").disabled = $("#btnRun").disabled; })     // enabled when the big one is
+  .observe($("#btnRun"), {attributes: true, attributeFilter: ["disabled"]});
 $("#btnCancel").onclick = () => { if (confirm("Stop now? The files being built are unfinished and will be redone at the next run.")) api("/api/cancel", {}); };
 
 async function renderContour() {
@@ -2424,6 +2428,7 @@ function drawDevMaps(fit) {
       if (!document.body.classList.contains("step2")) return;
       const t = document.querySelector(`input[data-devdel="${CSS.escape(m.name)}"]`); if (!t) return;
       L.DomEvent.stopPropagation(e);
+      if (t.closest(".devlist").hidden) setDevListOpen(true);      // folded: open it, to see the map ticked
       t.checked = !t.checked; t.dispatchEvent(new Event("change"));
       t.closest(".devrow").scrollIntoView({block: "nearest", behavior: "smooth"});
     });
@@ -2479,6 +2484,13 @@ function readBtnLabel() {                   // "Read the device", then "Read: Ed
   b.title = `${devMaps.device}: ${n || "no"} maprBoy ${devMaps.kind === "wahoo" ? "place" : "map"}${n === 1 ? "" : "s"} (the list is in step 2). Click to read it again.`;
 }
 $("#btnDevRead").onclick = readDevice;
+function setDevListOpen(open) {             // fold / unfold the list of "What's on my device", remembered
+  const fold = $("#onDev .devfold"); if (!fold) return;
+  fold.nextElementSibling.hidden = !open; $("button.fold", fold).setAttribute("aria-expanded", String(open));
+  S.ui = S.ui || {sections: {}}; S.ui.folded = S.ui.folded || {};
+  S.ui.folded["list:ondev"] = !open;          // always kept: its default depends on the number of maps
+  scheduleSave(false);
+}
 function renderOnDev(msg) {
   const box = $("#onDev"); if (!box) return;
   if (devMaps && devMaps.kind !== devKind()) { devMaps = null; drawDevMaps(); }
@@ -2489,7 +2501,9 @@ function renderOnDev(msg) {
   else {
     const ours = devMaps.maps.filter(m => m.ours), others = devMaps.maps.filter(m => !m.ours);
     const what = m => m.kind === "tiles" ? `${m.tiles.length} tile${m.tiles.length === 1 ? "" : "s"}` : m.kind === "overlay" ? `overlay${m.activity ? " " + m.activity : ""}` : m.kind === "base" ? "base map" : "";
-    h += `<p class="note">${esc(devMaps.device)}: ${ours.length ? `${ours.length} maprBoy ${devMaps.kind === "wahoo" ? "place" : "map"}${ours.length === 1 ? "" : "s"}` : "no maprBoy map"}${devMaps.others ? `, and ${devMaps.others} other ${devMaps.kind === "wahoo" ? "tile" : "map"}${devMaps.others === 1 ? "" : "s"} (not maprBoy)` : ""}.</p>`;
+    const kept = (S && S.ui && S.ui.folded) || {};   // the list folds (79 places on a Wahoo): only this line then;
+    const off = "list:ondev" in kept ? !!kept["list:ondev"] : ours.length > 9;   // folded at first beyond 9 maps
+    h += `<div class="rdir devfold" style="cursor:pointer"><button type="button" class="fold sm" aria-expanded="${!off}" aria-label="The maps on the device">${TRI}</button><span class="note" style="font-weight:400">${esc(devMaps.device)}: ${ours.length ? `${ours.length} maprBoy ${devMaps.kind === "wahoo" ? "place" : "map"}${ours.length === 1 ? "" : "s"}` : "no maprBoy map"}${devMaps.others ? `, and ${devMaps.others} other ${devMaps.kind === "wahoo" ? "tile" : "map"}${devMaps.others === 1 ? "" : "s"} (not maprBoy)` : ""}.</span></div><div class="devlist"${off ? " hidden" : ""}>`;
     for (const m of ours) {
       const zone = devZones(m).length ? "" : ` · <span class="note">zone unknown (no longer in your output folder)</span>`;
       const cov = m.covered ? `<br><small class="covered">older: ${Math.round(m.covered * 100)} % of its zone is in ${esc(m.covered_by)}</small>` : "";
@@ -2501,6 +2515,7 @@ function renderOnDev(msg) {
     if (ours.some(m => m.can_delete)) h += `<div class="acts">${ours.some(m => m.covered && m.can_delete) ? '<button class="small" id="devTickOld">Tick the older covered maps</button>' : ""}<button id="devDel" disabled>Delete the ticked maps from the device</button></div>`;
     else if (devMaps.kind === "wahoo" && ours.length) h += `<p class="note">A tile has a fixed place on the ELEMNT: copying a newer one replaces it, so there is nothing older to delete.</p>`;
     else if (devMaps.kind === "garmin" && !devMaps.deletable && ours.length) h += `<p class="note">On Windows, delete maps from a watch by hand in File Explorer (This PC › the watch › Internal Storage › GARMIN).</p>`;
+    h += "</div>";
   }
   h += `<div class="note" id="onDevMsg">${esc(msg || "")}</div>`;
   box.innerHTML = h;
@@ -2532,6 +2547,8 @@ function renderOnDev(msg) {
     if (!confirm(`Delete from the device:\n${names.join("\n")}\n\nThis cannot be undone on the device.${karoo}`)) return;
     call({action: "delete", names}, "Deleting…");
   };
+  const fold = $(".devfold", box);
+  if (fold) fold.onclick = () => setDevListOpen(fold.nextElementSibling.hidden);
   box.querySelectorAll(".devrow").forEach(r => { r.onmouseenter = () => hiDev(r.dataset.name, true); r.onmouseleave = () => hiDev(r.dataset.name, false); });
 }
 function copyProgress(j, shown) {

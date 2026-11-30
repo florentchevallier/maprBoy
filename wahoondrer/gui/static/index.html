@@ -34,6 +34,7 @@ body.step2 section[data-sec=tiles] :is(.maptools,.tilebar,#locNote,#mapNote),bod
 #colMap > section{min-height:min-content}   /* never squeezed below their content when the column is short (Make the maps unfolded): the column scrolls */
 #colMap section[data-sec=tiles]{display:flex;flex-direction:column;min-height:420px}
 #colMap section[data-sec=tiles] > .fold-body{display:flex;flex-direction:column;flex:1;min-height:0}
+#colMap section[data-sec=tiles].folded :is(.maptools.mt2,#locNote){display:none}   /* folded: the map stays, without the layer boxes and the hints */
 #colMap #map{flex:1;min-height:320px;height:auto}
 /* "Make the maps" (buttons, progress, log) stays in view at the bottom of the right column, over the map when there
    is no room for both; the log takes at most a third of the window */
@@ -242,8 +243,8 @@ button.fold.sm{width:20px;height:20px;margin:0 5px 0 -5px}button.fold.sm svg{wid
 .card.folded h2{margin-bottom:0}
 .fsum{display:none;font-weight:400;font-size:12.5px;color:var(--mute)}
 .card.folded .fsum{display:inline}
-.secdrop{display:none;font-weight:400;margin-left:10px}.card.folded .secdrop{display:inline-flex}
-.secgo{display:none;margin-left:12px;padding:4px 16px}.card.folded .secgo{display:inline-flex}   /* "Make the maps" folded: its button stays at hand   /* a folded section still takes a new export */
+.secdrop{display:none;font-weight:400;margin-left:10px}.card.folded .secdrop{display:inline-flex}   /* a folded section still takes a new export */
+.secgo{display:none;margin-left:12px;padding:4px 16px}.card.folded .secgo{display:inline-flex}   /* "Make the maps" folded: its button stays at hand */
 #map.dropover{outline:2px dashed var(--accent);outline-offset:-2px}
 tr.rgrp{cursor:pointer}
 tr.rgrp .gsum{display:none;color:var(--mute);font-size:12.5px;white-space:nowrap}
@@ -467,7 +468,7 @@ tr.rgrp.folded .gsum{display:inline}
     <span class="sp"></span><button type="button" class="small" id="mapReset" title="Clear the selected tiles or the area (the GPX tracks stay)">↺ Reset</button><button type="button" class="small" id="mapFit">🔍 Zoom to my data</button><button type="button" class="small" id="mapLocate">📍 My location</button><button type="button" class="small boxonly" id="mapDraw" aria-pressed="false" title="Press on the map, drag, release">✏️ Draw the area</button>
   </div>
   <div class="maptools mt2">
-    <span class="pro-only inline-flex lays"><span class="note">On the map:</span><label><input type="checkbox" id="layExp" checked> Wandrer coverage</label><label><input type="checkbox" id="layTiles" checked> <span class="wahooonly">Selected tiles</span><span class="boxonly">Area</span></label><label><input type="checkbox" id="layOsm" checked> OSM regions</label><label id="layGpxRow" hidden><input type="checkbox" id="layGpx" checked> GPX tracks</label><label id="layDevRow" hidden><input type="checkbox" id="layDev" checked> On my device</label></span>
+    <span class="pro-only inline-flex lays"><span class="note">On the map:</span><label><input type="checkbox" id="layExp" checked> Wandrer coverage</label><label><input type="checkbox" id="layTiles" checked> <span class="wahooonly">Tiles to generate</span><span class="boxonly">Area</span></label><label><input type="checkbox" id="layOsm" checked> OSM regions</label><label id="layGpxRow" hidden><input type="checkbox" id="layGpx" checked> GPX tracks</label><label id="layDevRow" hidden><input type="checkbox" id="layDev" checked> On my device</label></span>
     <span class="sp"></span><span class="note" id="areaHint"></span>
   </div>
   <div class="maptools" id="areaRegions" hidden>

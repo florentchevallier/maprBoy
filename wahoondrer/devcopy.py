@@ -21,6 +21,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -106,16 +107,21 @@ def parse_ls(text):
 
 
 # ------------------------------------------------------------------ what to copy
-def plan(out, fmt="lzma"):
-    """[(local path, remote path)] for the last run: theme (xml + icons), then the tiles of the last run.
-    fmt "gz": the files of Output/wahoondrer_maps_gz/ (its cfg file first)."""
+def plan(out, fmt="lzma", tiles=None):
+    """[(local path, remote path)]: theme (xml + icons), then the tiles: `tiles` ("x/y", the ones ticked in step 2,
+    earlier runs included), or those of the last run. fmt "gz": the files of Output/wahoondrer_maps_gz/ (its cfg
+    file first)."""
     out = os.path.abspath(os.path.expanduser(out))
-    try:
-        with open(os.path.join(out, "last_run.json"), encoding="utf-8") as f:
-            last = json.load(f)
-    except (OSError, ValueError):
-        raise CopyError("No maps made yet (no last_run.json in the output folder): make the maps first.")
-    tiles = last.get("built") or last.get("selected") or []
+    if tiles is None:
+        try:
+            with open(os.path.join(out, "last_run.json"), encoding="utf-8") as f:
+                last = json.load(f)
+        except (OSError, ValueError):
+            raise CopyError("No maps made yet (no last_run.json in the output folder): make the maps first.")
+        tiles = last.get("built") or last.get("selected") or []
+    bad = [t for t in tiles if not re.fullmatch(r"\d+/\d+", str(t))]
+    if bad:
+        raise CopyError("Not a tile: " + ", ".join(map(str, bad)))
     gz = fmt == "gz"
     root = os.path.join(out, gztiles.DIR if gz else "wahoondrer_maps")
     names = os.path.join(out, "wahoondrer_maps", "maps", "tiles", "8")
@@ -145,7 +151,7 @@ def plan(out, fmt="lzma"):
                 if f.startswith(y + "_") and f.endswith(".txt"):           # the place name, for the user
                     add(os.path.join(names, x, f), f"maps/tiles/8/{x}/{f}")
     if not any(r.endswith((".map.lzma", ".map.gz")) for _, r in files):
-        raise CopyError("No tile of the last run found" + (" in wahoondrer_maps_gz: write the .map.gz tiles first."
+        raise CopyError("No tile to copy found" + (" in wahoondrer_maps_gz: write the .map.gz tiles first."
                                                            if gz else "."))
     return files
 
@@ -159,7 +165,7 @@ def md5(path):
 
 
 # ------------------------------------------------------------------ copy
-def copy(out, fmt="lzma", adb_path="", log=print):
+def copy(out, fmt="lzma", adb_path="", log=print, tiles=None):
     out = os.path.abspath(os.path.expanduser(out))
     adb = find_adb(adb_path)
     if not adb:
@@ -168,7 +174,7 @@ def copy(out, fmt="lzma", adb_path="", log=print):
     if not ready:
         raise CopyError("No authorised device: plug the ELEMNT in, authorise it, then check with `adb devices`.")
     dev = Adb(adb, ready[0]["serial"])
-    files = plan(out, fmt)
+    files = plan(out, fmt, tiles)
     backup = os.path.join(out, "backup", time.strftime("%Y-%m-%d_%H%M%S"))
     on_device = {}
     total = sum(os.path.getsize(p) for p, _ in files)
@@ -223,9 +229,10 @@ def main(argv=None):
     ap.add_argument("--out", required=True, help="the output folder (the one holding wahoondrer_maps)")
     ap.add_argument("--format", default="lzma", choices=("lzma", "gz"), help="tile format of the device (default lzma)")
     ap.add_argument("--adb", default="", help="path of adb (default: found in the PATH)")
+    ap.add_argument("--tiles", help="the tiles to copy, x/y,x/y,... (default: those of the last run)")
     args = ap.parse_args(argv)
     try:
-        copy(args.out, args.format, args.adb)
+        copy(args.out, args.format, args.adb, tiles=args.tiles.split(",") if args.tiles else None)
     except (CopyError, OSError, subprocess.SubprocessError) as e:
         sys.exit(f"Error: {e}")
 

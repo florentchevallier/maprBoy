@@ -783,8 +783,9 @@ def karoo_copy_command(s, action="copy"):
     return ("Copy the maps to the Karoo" if action == "copy" else "Take the maprBoy maps off the Karoo", argv)
 
 
-def copy_command(s):
-    """The step that copies the maps of the last run to the ELEMNT plugged in (adb, wahoondrer/devcopy.py)."""
+def copy_command(s, tiles=None):
+    """The step that copies the maps to the ELEMNT plugged in (adb, wahoondrer/devcopy.py): the tiles ticked in step 2
+    ("x/y"), or those of the last run."""
     if not s["folders"]["out"]:
         raise SettingsError("Choose the output folder first (⚙).")
     out = os.path.abspath(os.path.expanduser(s["folders"]["out"]))
@@ -793,6 +794,11 @@ def copy_command(s):
     adb = (s.get("tools") or {}).get("adb") or ""
     if adb:
         argv += ["--adb", adb]
+    if tiles is not None:
+        tiles = [t for t in tiles if isinstance(t, str) and re.fullmatch(r"\d+/\d+", t)]
+        if not tiles:
+            raise SettingsError("Tick the tiles to copy.")
+        argv += ["--tiles", ",".join(tiles)]
     return ("Copy the maps to the device", argv)
 
 

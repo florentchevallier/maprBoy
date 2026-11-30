@@ -206,6 +206,7 @@ table.exlist .tag{width:auto;padding:1px 8px;margin:1px 3px 2px 0;white-space:no
 body.garmin #blkSqLook .pro-only,body.garmin #sqLookSimple{display:none}body.nonwahoo #blkContour,body.nonwahoo label.chk:has(> input[data-path="build.skip_classic"]){display:none}
 .karoo-only{display:none}body.karoo .karoo-only{display:block}
 label.gpick{display:flex;align-items:center;gap:8px}label.gpick>.rfile{flex:1;min-width:0}
+.rtile.wpick{display:flex;align-items:center;gap:8px}.rtile.wpick>.rtfiles{flex:1;min-width:0}   /* Wahoo: a tick per tile
 .maplist .ccity,.maplist .ccont{display:none}.maplist .rfile a{min-width:0;overflow:hidden;text-overflow:ellipsis}.maplist .newslot{display:none}   /* "Last run" says it */   /* Garmin / Karoo maps: name, date, size */
 body.nonwahoo #btnPlan,body.nonwahoo #btnPlan2{display:none}   /* the tile plan is for the Wahoo tiles only */
 .pole .blk > h3{cursor:pointer;user-select:none}.pole .blk > h3 > button.fold{margin:0 -4px 0 -6px}
@@ -1126,7 +1127,7 @@ function renderLegend() {
   const parts = [], line = (c, txt) => `<span class="lsw" style="border-color:${c}"></span> ${txt}`;
   if (document.body.classList.contains("step2") && lastRes) {
     const box = (c, f, d) => `<span style="display:inline-block;width:16px;height:12px;border:2px ${d ? "dashed" : "solid"} ${c};background:${f};vertical-align:-2px"></span>`;
-    $("#mapLegend").innerHTML = `${box("#d99a00", "#ffcc3388")} tiles of the last run &nbsp;·&nbsp; ${box("#777", "#9991", true)} other tiles in your output folder &nbsp;·&nbsp; <span class="note">point at a tile or a line to see the other one</span>` + devLegend("<br>");
+    $("#mapLegend").innerHTML = `${box("#d99a00", "#ffcc3388")} tiles ticked for the copy &nbsp;·&nbsp; ${box("#777", "#9991", true)} other tiles in your output folder &nbsp;·&nbsp; <span class="note">click a tile to tick it; point at one to see its line</span>` + devLegend("<br>");
     return;
   }
   const exs = activeExports(), usedTypes = [...new Set(exs.map(e => e.activity || "?"))], span = ageSpan(exs);
@@ -2165,7 +2166,9 @@ const GARMIN_COPY = '<h3>On the device</h3><p class="note">The maps go into the 
   '<p class="note">Then, in the activity profile you use (Navigation › Map): <b>Map Theme</b> = Classic (with High Contrast the overlay is drawn in grey), and in ' +
   '<b>Map Information</b> switch the maprBoy maps you want on, and the Garmin maps off if you use a maprBoy base map (Garmin DEM can stay on). A new base map may arrive switched off (seen on an Edge 830): check it there.</p>';
 const garminPick = new Set();          // the maps ticked for the copy
-let garminPickRun = "";                // the last run they were ticked for (a new run ticks its own maps)
+let garminPickRun = "";
+const wahooPick = new Set();            // Wahoo: the tiles ticked for the copy ("x/y"), the last run's at first
+let wahooPickRun = "";                // the last run they were ticked for (a new run ticks its own maps)
 async function renderGarminMaps(box) {
   lastRes = null; drawOutTiles();
   let r = null;
@@ -2237,10 +2240,15 @@ async function renderResults() {
     let g = `<div class="rdir" data-fold="${esc(fk)}" style="font-weight:500">${foldBtn(!off, t.x + "/")}📁 ${t.x}/ ${newTag}<span style="flex:1"></span><button class="small" data-opendir="${esc(t.dir)}">Open folder</button></div><div class="rin"${off ? " hidden" : ""}>`;
     for (const it of t.items) {
       const extra = [dateOf(it.mtime), it.label || "", contourName(it.contour)];
-      g += `<div class="rtile" data-tile="${t.x}/${it.y}">` + it.files.map(f => fileRow(f, extra, it.new, it.plain)).join("") + "</div>";
+      const k = t.x + "/" + it.y;
+      g += `<div class="rtile wpick" data-tile="${k}"><input type="checkbox" data-wtile="${k}" title="Copy this tile to the ELEMNT"${wahooPick.has(k) ? " checked" : ""}><div class="rtfiles">` + it.files.map(f => fileRow(f, extra, it.new, it.plain)).join("") + "</div></div>";
     }
     return g + "</div>";
   };
+  const allKeys = r.tiles.flatMap(t => t.items.map(it => t.x + "/" + it.y)), newKeys = r.tiles.flatMap(t => t.items.filter(it => it.new).map(it => t.x + "/" + it.y));
+  const runKey = newKeys.join(",") + "|" + Math.max(0, ...r.tiles.flatMap(t => t.items.filter(it => it.new).map(it => it.mtime || 0)));   // a new run: its tiles ticked again
+  if (runKey !== wahooPickRun) { wahooPick.clear(); newKeys.forEach(k => wahooPick.add(k)); wahooPickRun = runKey; }
+  [...wahooPick].forEach(k => { if (!allKeys.includes(k)) wahooPick.delete(k); });
   const lastT = r.tiles.filter(t => t.last), otherT = r.tiles.filter(t => !t.last);
   const tileList = (key, label, head, tiles) => { const off = isFolded(key);
     return `<div class="rdir" data-fold="${key}">${foldBtn(!off, label)}${head}</div><div class="rlist"${off ? " hidden" : ""}>` + tiles.map(tileGroup).join("") + "</div>"; };
@@ -2248,7 +2256,7 @@ async function renderResults() {
   if (otherT.length) h += tileList("list:other", lastT.length ? "Other tiles" : "Tiles", `${lastT.length ? "3. Other tiles" : "2. Tiles"} <span class="note">${lastT.length ? "made by earlier runs" : "→ device: maps/tiles/8/"}</span>`, otherT);
   box.innerHTML = h;
   bindGzPrep();
-  lastRes = r; drawOutTiles(fitOutNext); fitOutNext = false;
+  lastRes = r; drawOutTiles(fitOutNext); fitOutNext = false; renderWahooCopyBtn();
 }
 // ---------- step 2: the tiles of the output folder on the map (the new ones in yellow), linked with the list
 const outStyle = (nw, hi) => nw ? {color: hi ? "#e8731a" : "#d99a00", weight: hi ? 4 : 2, fillColor: "#ffcc33", fillOpacity: hi ? .5 : .35, dashArray: null}
@@ -2262,10 +2270,10 @@ function drawOutTiles(fit) {
   }
   for (const t of lastRes.tiles) for (const it of t.items) {
     const k = t.x + "/" + it.y;
-    const r = L.rectangle(tileBbox(t.x, it.y), outStyle(it.new)).addTo(layerOut);
+    const r = L.rectangle(tileBbox(t.x, it.y), outStyle(wahooPick.has(k))).addTo(layerOut);
     r.bindTooltip(`${k}${it.label ? " · " + esc(it.label) : ""}${it.new ? " · new" : ""}`, {sticky: true, className: "nm"});
-    r.on("mouseover", () => hiTile(k, true)); r.on("mouseout", () => hiTile(k, false)); r.on("click", () => showTileRow(k));
-    r._new = it.new; outRects[k] = r;
+    r.on("mouseover", () => hiTile(k, true)); r.on("mouseout", () => hiTile(k, false)); r.on("click", () => { setWahooPick(k, !wahooPick.has(k)); showTileRow(k); });   // tick / untick it
+    r._new = wahooPick.has(k); outRects[k] = r;
   }
   [layerTiles, layerReg, layerOsm, layerMenus].forEach(l => map.removeLayer(l));
   layerOut.addTo(map);
@@ -2280,6 +2288,19 @@ function hiTile(k, on) {
   const r = outRects[k]; if (r) { r.setStyle(outStyle(r._new, on)); if (on) r.bringToFront(); }
   const row = $(`#results .rtile[data-tile="${k}"]`); if (row) row.classList.toggle("hi", on);
 }
+function setWahooPick(k, on) {             // tick / untick a tile for the copy: the box, the map, the button
+  if (on) wahooPick.add(k); else wahooPick.delete(k);
+  const c = $(`#results input[data-wtile="${k}"]`); if (c) c.checked = on;
+  const r = outRects[k]; if (r) { r._new = on; r.setStyle(outStyle(on)); }
+  renderWahooCopyBtn();
+}
+function renderWahooCopyBtn() {
+  const go = $("#devCopyGo"); if (!go || isGarmin() || isKaroo()) return;
+  const n = wahooPick.size, busy = !!(ST && ST.job && ST.job.status === "running");
+  go.disabled = !n || busy;
+  go.textContent = n ? `Copy ${n} tile${n === 1 ? "" : "s"} to the ELEMNT` : "Tick the tiles to copy";
+}
+$("#results").addEventListener("change", e => { const c = e.target.closest && e.target.closest("input[data-wtile]"); if (c) setWahooPick(c.dataset.wtile, c.checked); });
 function showTileRow(k) {
   const row = $(`#results .rtile[data-tile="${k}"]`); if (!row) return;
   for (let el = row.parentElement; el && el.id !== "results"; el = el.parentElement)      // open the folded lists / folders
@@ -2314,7 +2335,7 @@ async function renderDevCopy() {
   else if (!d.ready) h += `<p class="note">The ELEMNT is plugged in but not authorised yet. Unplug it, press its power button 3 or 4 times quickly, plug it in again, then check again. (Done once; it worked like this on a Bolt v2.)</p><div class="acts">${again}</div>`;
   else if (isKaroo()) h += `<p class="note">Karoo connected (${esc(d.devices.find(x => x.state === "device").serial)}). Every maprboy-….map of the karoo folder (one per place) and the icons are copied unless already there, and our rules are put at the end of the Karoo's theme (the first time, its own theme is kept in <span class="path">Output/karoo/backup/</span>). Then restart the Karoo. “Take maprBoy off” removes our maps, icons and rules.</p>
     <div class="acts"><button class="primary" id="devCopyGo">Copy to the Karoo</button><button class="stop" id="devCopyStop" hidden>■ Stop</button><button id="devReboot" title="Restart the Karoo; the new maps show afterwards">↻ Restart the Karoo</button><button id="devRemove" title="Remove our maps, icons and theme rules from the Karoo">Take maprBoy off</button>${again}</div><div id="onDev" class="ondev"></div>`;
-  else h += `<p class="note">ELEMNT connected (${esc(d.devices.find(x => x.state === "device").serial)}). The theme and the tiles of the last run${tileFormat() === "gz" ? " (.map.gz files)" : ""} are copied file by file; files already up to date are skipped and the ones replaced are saved first in <span class="path">Output/backup/</span>. Then restart the ELEMNT: the new maps show after a restart.</p>
+  else h += `<p class="note">ELEMNT connected (${esc(d.devices.find(x => x.state === "device").serial)}). The theme and the tiles ticked below${tileFormat() === "gz" ? " (.map.gz files)" : ""} (those of the last run at first) are copied file by file; files already up to date are skipped and the ones replaced are saved first in <span class="path">Output/backup/</span>. Then restart the ELEMNT: the new maps show after a restart.</p>
     <div class="acts"><button class="primary" id="devCopyGo">Copy to the ELEMNT</button><button class="stop" id="devCopyStop" hidden>■ Stop</button><button id="devReboot" title="Restart the ELEMNT (about a minute); the new maps show afterwards">↻ Restart the ELEMNT</button>${again}</div><div id="onDev" class="ondev"></div>`;
   h += '<div id="devCopyRun" hidden><progress id="devCopyBar" max="1" value="0"></progress><div class="note" id="devCopyTxt"></div></div><div class="note" id="devCopyMsg"></div>';
   box.innerHTML = h;
@@ -2324,10 +2345,11 @@ async function renderDevCopy() {
   const go = $("#devCopyGo");
   if (go) go.onclick = async () => {
     go.disabled = true; setCopyMsg(""); copyLines = [];
-    try { await api("/api/settings", S); await api("/api/device_copy", {}); since = 0; startPolling(); }
+    try { await api("/api/settings", S); await api("/api/device_copy", isKaroo() ? {} : {tiles: [...wahooPick]}); since = 0; startPolling(); }
     catch (e) { setCopyMsg(e.message); go.disabled = false; }
   };
   const stop = $("#devCopyStop"); if (stop) stop.onclick = () => api("/api/cancel", {});
+  renderWahooCopyBtn();
   const rm = $("#devRemove");
   if (rm) rm.onclick = async () => {
     if (!confirm("Take the maprBoy maps, icons and theme rules off the Karoo? The Karoo's own maps stay.")) return;
@@ -2556,7 +2578,7 @@ function copyProgress(j, shown) {
   copyLines.push(...shown.map(l => l.trim()).filter(l => l && !l.startsWith("===")));
   const running = j.status === "running";
   run.hidden = !running; if ($("#devCopyStop")) $("#devCopyStop").hidden = !running; if ($("#devCopyGo")) $("#devCopyGo").disabled = running;
-  if (!running) renderGarminCopyBtn();
+  if (!running) { renderGarminCopyBtn(); renderWahooCopyBtn(); }
   if ($("#devRemove")) $("#devRemove").disabled = running;
   if ($("#devReboot")) { $("#devReboot").disabled = running; $("#devReboot").classList.toggle("primary", !running && j.status === "done" && copyLines.some(l => (/ file\(s\) copied/.test(l) && !/^0 file/.test(l)) || / our rules (added|taken out)/.test(l))); }
   $("#devCopyBar").value = $("#stepBar").value;

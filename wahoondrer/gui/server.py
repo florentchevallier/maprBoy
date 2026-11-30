@@ -502,7 +502,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"started": True})
                 if s.get("device", "wahoo") != "wahoo":
                     raise jobs.SettingsError("The automatic copy is for the Wahoo ELEMNT and the Karoo.")
-                JOB.start([jobs.copy_command(s)], "copy")
+                tiles = body.get("tiles")                # ticked in step 2 (earlier runs too); none: the last run
+                JOB.start([jobs.copy_command(s, tiles if isinstance(tiles, list) else None)], "copy")
                 return self._send(200, {"started": True})
             if path == "/api/device_maps":          # "What's on my device": read it, or delete our older maps
                 return self._send(200, device_maps(body))

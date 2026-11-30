@@ -94,6 +94,19 @@ class DevCopyTest(unittest.TestCase):
             self.assertEqual(rem, ["/sdcard/" + roam.CFG, "/sdcard/maps/vtm-elemnt/vtm-elemnt.xml",
                                    "/sdcard/maps/tiles/8/136/88.map.gz", "/sdcard/maps/tiles/8/136/88_Munich.txt"])
 
+    def test_plan_of_the_ticked_tiles(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_out(d)
+            rem = [r for _, r in devcopy.plan(d, tiles=["136/89"])]                # an earlier run's tile, alone
+            self.assertEqual(rem[-1:], ["/sdcard/maps/tiles/8/136/89.map.lzma"])
+            self.assertNotIn("/sdcard/maps/tiles/8/136/88.map.lzma", rem)
+            both = [r for _, r in devcopy.plan(d, tiles=["136/88", "136/89"])]
+            self.assertIn("/sdcard/maps/tiles/8/136/88_Munich.txt", both)
+            with self.assertRaises(devcopy.CopyError):
+                devcopy.plan(d, tiles=["../x"])
+            with self.assertRaises(devcopy.CopyError):                     # none of these tiles in the folder
+                devcopy.plan(d, tiles=["1/1"])
+
     def test_plan_needs_a_run(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(devcopy.CopyError):

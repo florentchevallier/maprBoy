@@ -1721,6 +1721,13 @@ class GarminCommandTests(_AreaFixture, unittest.TestCase):
         self.assertTrue(n["base"][0].startswith("maprboy-Munich-"))
         self.assertEqual(jobs.garmin_place(self.s(), exps, (11.44, 48.04, 11.46, 48.06)), "Smallcity")
 
+    def test_copy_command_of_the_ticked_tiles(self):
+        s = self.s()
+        self.assertNotIn("--tiles", jobs.copy_command(s)[1])                         # none given: the last run
+        self.assertEqual(jobs.copy_command(s, ["136/88", "135/88", "x"])[1][-2:], ["--tiles", "136/88,135/88"])
+        with self.assertRaises(jobs.SettingsError):
+            jobs.copy_command(s, [])
+
     def test_named_after_the_wandrer_part_of_the_area(self):
         area = (10.0, 47.0, 17.0, 50.0)
         exps = [{"bbox": [11.0, 47.8, 11.8, 48.4]}, {"bbox": [11.5, 48.2, 12.2, 48.9]}]

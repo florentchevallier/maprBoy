@@ -2,7 +2,7 @@
 
 Tested on an ELEMNT Bolt v2 (October 2026): the device storage is /sdcard/, laid out like
 Output/wahoondrer_maps/ (maps/tiles/8/<x>/..., maps/vtm-elemnt/...). adb must be installed and the device
-authorised once (USB unplugged, 3 or 4 quick presses on the power button, plug in again: `adb devices`
+authorised once (USB unplugged, 5 quick presses on the power button, plug in again: `adb devices`
 then shows "device" instead of "unauthorized"; Android File Transfer may stay open).
 
 What it does, file by file (never a whole folder):

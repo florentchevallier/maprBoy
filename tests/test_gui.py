@@ -693,6 +693,17 @@ class CommandTests(unittest.TestCase):
             cmds = jobs.build_commands(s, ["/x/a.kmz"], None)
         self.assertIn("--wandrer", cmds[-1][1])
 
+    def test_only_the_exports_on_the_tiles_are_read(self):
+        from unittest import mock
+        s = self.s(); tile = [int(v) for v in s["tiles"][0].split("/")]
+        infos = {"/x/near.kmz": {"tiles": [tile]}, "/x/far.kmz": {"tiles": [[0, 0]]}, "/x/unknown.kmz": None}
+        with mock.patch("wahoondrer.gui.scan.cached_info", side_effect=lambda p: infos[p]):
+            cmds = jobs.build_commands(s, list(infos), None)
+        conv = next(c[1] for c in cmds if "kmz_to_osm" in " ".join(c[1]))
+        self.assertIn("/x/near.kmz", conv); self.assertIn("/x/unknown.kmz", conv)
+        self.assertNotIn("/x/far.kmz", conv)
+        self.assertTrue(any("not read" in c[0] and "far.kmz" in " ".join(c[1]) for c in cmds))
+
     def test_errors(self):
         cmds = jobs.build_commands(self.s(squadrats={"enabled": True}), [], "/x/sq.kml")   # squadrats alone
         self.assertEqual(len(cmds), 2)

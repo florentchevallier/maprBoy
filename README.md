@@ -237,6 +237,8 @@ several versions of a tile, with/without Wandrer or relief, copy them elsewhere 
 list shows the theme, then the tiles of the last run (🌟 marks the ones just rebuilt), then the other tiles, each with
 its date, nearest town and size (in Pro mode also the contour level it was built with: None / Fine / Medium / Coarse).
 `last_run.json` and `tiles_info.json` in the output folder record the last run and what each tile contains.
+For the automatic copy to the ELEMNT, each tile has a tick box (those of the last run are ticked at first; a click on
+a tile of the map ticks or unticks it too): the ticked tiles are copied, tiles of earlier runs included.
 In Pro mode the small map under the contour option also lets you click a tile to take it out or put it back.
 
 "Only redo the Wandrer part" (Pro, or `--skip-classic`): skips the long classic phase and reuses the classic tiles of

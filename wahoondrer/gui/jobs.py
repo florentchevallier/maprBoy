@@ -231,20 +231,26 @@ def poi_args(s):
     return ["--poi-rules", path]
 
 
-def _wandrer_covers(exports, tiles):
-    """True if one export may touch one of the tiles (rough bounding box; unknown = yes)."""
+def _exports_on_tiles(exports, tiles):
+    """The exports that may touch one of the tiles (their z8 tiles, as read by the scan; unknown = yes). The others
+    are not read at all, as for the Garmin and the Karoo (seen in November 2026: a run on a few tiles read every
+    export of the folder, some of them far away)."""
     from . import scan
     wanted = {tuple(int(v) for v in t.split("/")) for t in tiles}
+    kept = []
     for path in exports:
         try:
             info = scan.cached_info(path)
         except OSError:
-            return True
-        if not info or info.get("error") or "tiles" not in info:
-            return True
-        if wanted & {tuple(t) for t in info["tiles"]}:
-            return True
-    return False
+            info = None
+        if not info or info.get("error") or "tiles" not in info or wanted & {tuple(t) for t in info["tiles"]}:
+            kept.append(path)
+    return kept
+
+
+def _wandrer_covers(exports, tiles):
+    """True if one export may touch one of the tiles (rough bounding box; unknown = yes)."""
+    return bool(_exports_on_tiles(exports, tiles))
 
 
 def build_commands(s, exports, squadrats_file, plan=False):
@@ -280,6 +286,11 @@ def build_commands(s, exports, squadrats_file, plan=False):
                      [sys.executable, "-c",
                       "print('! Squadrats: no KML file found in the Squadrats folder, so this layer is left out. '"
                       "'Put your Squadrats export there (Squadrats section) or untick the layer.')"]))
+    if use_wandrer and not plan:
+        near = _exports_on_tiles(exports, tiles)
+        if near and len(near) < len(exports):
+            cmds.append(skipped_note(py, [{"path": p} for p in exports if p not in near]))
+            exports = near
     if use_wandrer and not plan and not _wandrer_covers(exports, tiles):
         use_wandrer = False             # nothing to convert: no export touches the chosen tiles
         if not use_squadrats:

@@ -42,7 +42,7 @@ maprBoy then writes a gzip of the same map next to the normal output (`Output/wa
 
 Tested on the BOLT v2. adb must be installed (macOS: `brew install android-platform-tools`).
 
-- **Authorising the device:** USB unplugged, press the **power (on/off) button** 3 or 4 times quickly, plug in again.
+- **Authorising the device:** USB unplugged, press the **power (on/off) button** 5 times quickly (counted on a Bolt v2, November 2026), plug in again.
   `adb devices` then shows `device` instead of `unauthorized`. The three-button method described for WahooMapsCreator
   did not work (it restarted the device). Android File Transfer can stay open.
 - The device storage is `/sdcard/`, laid out like `Output/wahoondrer_maps/` (`maps/tiles/8/...`, `maps/vtm-elemnt/...`).

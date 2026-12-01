@@ -1501,6 +1501,7 @@ $("#maxDaysRange").addEventListener("change", async e => {
   try { await api("/api/settings", S); } catch (err) { $("#regMsg").textContent = err.message; }
   renderRegions();
 });
+const regTicked = new Set();          // the ticked OSM regions, kept when the list is built again (after a delete, a download)
 async function renderRegions(fresh) {
   const R = await api("/api/regions"), box = $("#regions");
   drawOsmRegions(R);                               // the "OSM regions" map layer follows this list
@@ -1514,7 +1515,8 @@ async function renderRegions(fresh) {
   else {
     const listOff = isFolded("reg:list");          // the whole table can be hidden: with many regions the page gets long
     h += `<div class="actions" style="margin:0 0 6px"><button class="small" id="regListToggle" aria-expanded="${!listOff}">${listOff ? "Show the list" : "Hide the list"}</button><!--foldall--></div>
-    <div class="actions" style="margin:0 0 6px"><span class="note" id="regSelNote"></span><span class="sp"></span><button class="small danger" id="regDelSel" disabled>Delete the ticked regions</button>${R.max_days > 0 ? `<button class="small danger" id="regDelOld" title="Delete the regions older than ${R.max_days} days (WMC would renew them anyway when a map needs them)" ${R.downloaded.some(isOld) ? "" : "disabled"}>Delete outdated (${R.downloaded.filter(isOld).length} · ${mb(R.downloaded.filter(isOld).reduce((n, r) => n + r.size, 0))})</button>` : ""}<button class="small danger" id="regDelAll" title="Delete every downloaded region">Delete all (${mb(R.downloaded.reduce((n, r) => n + r.size, 0))})</button></div>
+    <div class="actions" style="margin:0 0 6px"><span class="note" id="regSelNote"></span><span class="sp"></span><button class="small" id="regUpdSel" disabled>Update the ticked regions</button>${R.max_days > 0 ? `<button class="small" id="regUpdOld" title="Download again the regions older than ${R.max_days} days" ${R.downloaded.some(isOld) ? "" : "disabled"}>Update outdated (${R.downloaded.filter(isOld).length} · ${mb(R.downloaded.filter(isOld).reduce((n, r) => n + r.size, 0))})</button>` : ""}<button class="small" id="regUpdAll" title="Download again every region">Update all (${mb(R.downloaded.reduce((n, r) => n + r.size, 0))})</button></div>
+    <div class="actions" style="margin:0 0 6px"><span class="sp"></span><button class="small danger" id="regDelSel" disabled>Delete the ticked regions</button>${R.max_days > 0 ? `<button class="small danger" id="regDelOld" title="Delete the regions older than ${R.max_days} days (WMC would renew them anyway when a map needs them)" ${R.downloaded.some(isOld) ? "" : "disabled"}>Delete outdated (${R.downloaded.filter(isOld).length} · ${mb(R.downloaded.filter(isOld).reduce((n, r) => n + r.size, 0))})</button>` : ""}<button class="small danger" id="regDelAll" title="Delete every downloaded region">Delete all (${mb(R.downloaded.reduce((n, r) => n + r.size, 0))})</button></div>
     <table id="regTable"${listOff ? " hidden" : ""}><tr><th><input type="checkbox" id="regSelAll" title="Tick / untick all"></th><th>Region</th><th class="n">Size</th><th>Downloaded</th><th class="n">Age</th><th>Needed by my tiles</th><th></th></tr>`;
     // tree: Continent > Country > (sub-regions) > region, taken from the name "Oberfranken (Bayern, Germany)" and the continent
     const pathOf = r => { const m = /^(.*) \(([^()]*)\)$/.exec(r.name), p = m ? [...m[2].split(", ").reverse(), m[1]] : [r.name];
@@ -1541,7 +1543,7 @@ async function renderRegions(fresh) {
       if (parent) h += grpRow(p, p.length - 1);
       prev = p;
       const lanc = ancOf(p, p.length - 1 + (parent ? 1 : 0));
-      h += `<tr data-anc="${esc(lanc)}"${hidAttr(lanc)}><td><input type="checkbox" data-sel="${esc(r.key)}" data-size="${r.size}" data-p="${esc(p.join("\u0001"))}"></td><td style="padding-left:${8 + (p.length - 1 + (parent ? 1 : 0)) * 20}px">${p.length > 1 || parent ? "⌞ " : ""}${esc(p[p.length - 1])}${parent ? " <small>(the whole region)</small>" : ""}</td>` + `<td class="n">${mb(r.size)}</td><td>${r.date}</td><td class="n">${isOld(r) ? `<span class="old" tabindex="0">${r.age_days}&nbsp;d<sup aria-hidden="true">ⓘ</sup><span class="tip" role="tooltip">Older than ${R.max_days} days: WMC will renew it at the next run</span></span>` : r.age_days + "&nbsp;d"}</td>
+      h += `<tr data-anc="${esc(lanc)}"${hidAttr(lanc)}><td><input type="checkbox" data-sel="${esc(r.key)}"${regTicked.has(r.key) ? " checked" : ""} data-size="${r.size}" data-p="${esc(p.join("\u0001"))}"></td><td style="padding-left:${8 + (p.length - 1 + (parent ? 1 : 0)) * 20}px">${p.length > 1 || parent ? "⌞ " : ""}${esc(p[p.length - 1])}${parent ? " <small>(the whole region)</small>" : ""}</td>` + `<td class="n">${mb(r.size)}</td><td>${r.date}</td><td class="n">${isOld(r) ? `<span class="old" tabindex="0">${r.age_days}&nbsp;d<sup aria-hidden="true">ⓘ</sup><span class="tip" role="tooltip">Older than ${R.max_days} days: WMC will renew it at the next run</span></span>` : r.age_days + "&nbsp;d"}</td>
       <td>${R.plan_done ? (r.needed ? "✓" : "–") : "?"}</td><td style="white-space:nowrap"><button class="small" data-upd="${esc(r.key)}" ${R.catalog_ready ? "" : "disabled"}>Update</button> <button class="small danger" data-del="${esc(r.key)}" data-name="${esc(r.name)}" data-size="${r.size}" title="Delete this file from your disk">Delete</button></td></tr>`;
     }
     h += "</table>";
@@ -1578,7 +1580,8 @@ async function renderRegions(fresh) {
   });
   const sels = () => $$("[data-sel]", box).filter(c => c.checked);
   const updSel = () => { const n = sels().length, all = $$("[data-sel]", box);
-    if ($("#regDelSel")) { $("#regDelSel").disabled = !n; $("#regSelNote").textContent = n ? `${n} ticked (${mb(sels().reduce((t, c) => t + Number(c.dataset.size), 0))})` : "";
+    if (all.length) { regTicked.clear(); sels().forEach(c => regTicked.add(c.dataset.sel)); }   // kept when the list is built again (not cleared by a list still loading)
+    if ($("#regDelSel")) { $("#regDelSel").disabled = !n; $("#regUpdSel").disabled = !n; $("#regSelNote").textContent = n ? `${n} ticked (${mb(sels().reduce((t, c) => t + Number(c.dataset.size), 0))})` : "";
       $("#regSelAll").checked = n > 0 && n === all.length; $("#regSelAll").indeterminate = n > 0 && n < all.length; }
     updGrp(); };
   const delMany = async (keys, text) => {
@@ -1595,11 +1598,17 @@ async function renderRegions(fresh) {
     if (confirm(`Download again the ${k.length} region(s) of ${b.dataset.name} (about ${mb(k.reduce((t, c) => t + Number(c.dataset.size), 0))})?`)) startRegionDownload(k.map(c => c.dataset.sel), true); });
   $$("[data-grp]", box).forEach(g => g.onchange = () => { under(g).forEach(c => c.checked = g.checked); updSel(); });
   $$("[data-sel]", box).forEach(c => c.onchange = updSel);
+  updSel();                                    // the ticks kept from before: counts and group boxes
   if ($("#regSelAll")) {
     $("#regSelAll").onchange = e => { $$("[data-sel]", box).forEach(c => c.checked = e.target.checked); updSel(); };
     $("#regDelSel").onclick = () => delMany(sels().map(c => c.dataset.sel), `Delete the ${sels().length} ticked region(s) (${mb(sels().reduce((t, c) => t + Number(c.dataset.size), 0))}) from your disk?`);
     if ($("#regDelOld")) $("#regDelOld").onclick = () => { const o = R.downloaded.filter(isOld);
       delMany(o.map(r => r.key), `Delete the ${o.length} region(s) older than ${R.max_days} days (${mb(o.reduce((n, r) => n + r.size, 0))}) from your disk?`); };
+    const updMany = (keys, text) => { if (keys.length && confirm(text)) startRegionDownload(keys, true); };   // queued after a running download
+    $("#regUpdSel").onclick = () => updMany(sels().map(c => c.dataset.sel), `Download again the ${sels().length} ticked region(s) (about ${mb(sels().reduce((t, c) => t + Number(c.dataset.size), 0))})?`);
+    if ($("#regUpdOld")) $("#regUpdOld").onclick = () => { const o = R.downloaded.filter(isOld);
+      updMany(o.map(r => r.key), `Download again the ${o.length} region(s) older than ${R.max_days} days (about ${mb(o.reduce((n, r) => n + r.size, 0))})?`); };
+    $("#regUpdAll").onclick = () => updMany(R.downloaded.map(r => r.key), `Download again ALL ${R.downloaded.length} regions (about ${mb(R.downloaded.reduce((n, r) => n + r.size, 0))})?`);
     $("#regDelAll").onclick = () => delMany(R.downloaded.map(r => r.key), `Delete ALL ${R.downloaded.length} downloaded regions (${mb(R.downloaded.reduce((n, r) => n + r.size, 0))}) from your disk?`);
   }
   const gm = $("#regGetMissing"); if (gm) gm.onclick = () => startRegionDownload(R.missing.map(m => m.key), false);
@@ -1633,7 +1642,9 @@ function showDownload(d) {
 }
 async function startRegionDownload(keys, force) {
   $("#regMsg").textContent = "";
-  try { await api("/api/regions_download", {keys, force}); await renderRegions(); } catch (e) { $("#regMsg").textContent = e.message; }
+  try { const r = await api("/api/regions_download", {keys, force}); await renderRegions();
+    if (r.queued) $("#regInfo").textContent = `Added to the queue (${keys.length} region${keys.length === 1 ? "" : "s"}): downloaded after the current one.`; }
+  catch (e) { $("#regMsg").textContent = e.message; }
 }
 $("#regAdd").onclick = () => { const k = regPath[regPath.length - 1]; if (k) startRegionDownload([k], false); };
 $("#btnPlan2").onclick = async () => { $("#regMsg").textContent = ""; await start("plan"); if ($("#runMsg").textContent) $("#regMsg").textContent = $("#runMsg").textContent; };

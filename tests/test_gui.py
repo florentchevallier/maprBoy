@@ -514,6 +514,32 @@ class RegionExtraTests(unittest.TestCase):
             self.assertEqual(st["done"][0], "ok")                       # the failing one was pushed back
             self.assertEqual(order[0], "/flaky.pbf"); self.assertIn("/ok.pbf", order)
 
+    def test_a_region_asked_during_a_download_is_queued(self):
+        import http.server
+        import threading
+        gate = threading.Event()
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if "first" in self.path:
+                    gate.wait(10)                                   # the first download lasts until released
+                self.send_response(200); self.send_header("Content-Length", "20"); self.end_headers(); self.wfile.write(b"z" * 20)
+            def log_message(self, *a): pass
+        srv = self._serve(H)
+        with tempfile.TemporaryDirectory() as d:
+            regions.MAPS_DIR = os.path.join(d, "maps"); regions.GEOFABRIK = os.path.join(d, "g.json")
+            base = f"http://127.0.0.1:{srv.server_port}"
+            feats = [{"properties": {"id": k, "name": k, "urls": {"pbf": f"{base}/{k}.pbf"}}} for k in ("first", "second")]
+            _write(regions.GEOFABRIK, json.dumps({"features": feats}))
+            regions._catalog.update(mtime=None, items={})
+            dl = regions.Downloader()
+            self.assertEqual(dl.start(["first"]), "started")
+            self.assertEqual(dl.start(["second"]), "queued")         # no longer refused
+            self.assertEqual(dl.status()["queue"], ["first", "second"])
+            gate.set(); self._wait(dl)
+            srv.shutdown()
+            self.assertEqual(dl.status()["done"], ["first", "second"])
+
     def test_404_is_final(self):
         import http.server
 

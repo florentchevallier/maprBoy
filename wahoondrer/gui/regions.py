@@ -285,6 +285,7 @@ class Downloader:
     def __init__(self):
         self.lock = threading.Lock()
         self.cancel_flag = False
+        self._added = []          # (key, force) asked while a download runs: taken by the running queue
         self._state = {"running": False, "queue": [], "current": "", "bytes": 0, "total": 0,
                        "done": [], "failed": {}, "error": ""}
 
@@ -300,12 +301,16 @@ class Downloader:
         if unknown:
             raise ValueError("Unknown region: " + ", ".join(unknown))
         with self.lock:
-            if self._state["running"]:
-                raise ValueError("A download is already running.")
+            if self._state["running"]:           # one already running: these regions wait their turn after it
+                self._added += [(k, force) for k in keys]
+                self._state["queue"] = self._state["queue"] + [k for k in keys if k not in self._state["queue"]]
+                return "queued"
             self.cancel_flag = False
+            self._added = []
             self._state = {"running": True, "queue": list(keys), "current": "", "bytes": 0,
                            "total": 0, "done": [], "failed": {}, "error": ""}
         threading.Thread(target=self._run, args=(list(keys), force), daemon=True).start()
+        return "started"
 
     def cancel(self):
         self.cancel_flag = True
@@ -359,12 +364,23 @@ class Downloader:
         os.makedirs(MAPS_DIR, exist_ok=True)
         cat = catalog()
         queue = list(keys)
+        forced = set(keys) if force else set()
         tries = {}
         try:
-            while queue:
+            while True:
+                with self.lock:                   # the regions asked meanwhile join the queue; none left: done
+                    for k, f in self._added:
+                        if k not in queue and k not in self._state["done"]:
+                            queue.append(k)
+                        if f:
+                            forced.add(k)
+                    self._added = []
+                    if not queue:
+                        self._state.update(running=False, current="")
+                        break
                 key = queue.pop(0)
                 target = os.path.join(MAPS_DIR, key + SUFFIX)
-                if os.path.isfile(target) and not force:
+                if os.path.isfile(target) and key not in forced:
                     with self.lock:
                         self._state["done"].append(key)
                     continue

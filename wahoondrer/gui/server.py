@@ -461,8 +461,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/regions_download":
                 if JOB.running():
                     raise jobs.SettingsError("A job is running: wait for it to finish.")
-                DOWNLOADER.start(body.get("keys", []), bool(body.get("force")))
-                return self._send(200, {"started": True})
+                how = DOWNLOADER.start(body.get("keys", []), bool(body.get("force")))
+                return self._send(200, {"started": True, "queued": how == "queued"})   # queued: after the running one
             if path == "/api/regions_delete":
                 if JOB.running() or DOWNLOADER.status()["running"]:
                     raise jobs.SettingsError("A job or a download is running: wait for it to finish.")

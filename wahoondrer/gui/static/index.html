@@ -43,7 +43,7 @@ body.step2 section[data-sec=tiles] :is(.maptools,.tilebar,#locNote,#mapNote),bod
 #colFiles{display:none}
 body.step2 #colLeft,body.step2 section[data-sec=make],body.step2 section[data-sec=what]{display:none}
 .whatrow{display:flex;flex-wrap:nowrap;align-items:center;gap:8px 18px;white-space:nowrap}.whattitle{font-size:15px}   /* one line, no fold: it is always needed */.whatrow label{display:inline-flex;align-items:center;gap:6px;font-weight:400;white-space:nowrap}   /* lighter than the title */.whatpair{display:inline-flex;align-items:center;gap:8px}.whatrow select{max-width:100%}
-body.garmin .whatrow .garmin-only{display:inline-flex}   /* the duplicates of the choices of the left column: the same settings */
+body:not(.garmin) .whatrow .garmin-only{display:none}body.garmin .whatrow .garmin-only{display:inline-flex}   /* the duplicates of the choices of the left column: the same settings */
 body.step2 #colFiles{display:grid}
 body.step2 .layout{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}   /* step 2: the list of files needs the room, the map shows where they are */
 @media (max-width:1000px){.layout,body.step2 .layout{grid-template-columns:1fr}#colMap{position:static;max-height:none}#colMap > section[data-sec=make].folded{position:static}#colMap #map{height:400px;flex:none}}

@@ -337,6 +337,7 @@ tr.rgrp.folded .gsum{display:inline}
   <div class="blk" id="blkExports" data-nofold>
   <h3>Exports<span class="sp"></span><label class="chk inline" title="Exports fully covered by a newer export (same type, larger area, the same kinds of roads) are moved to the archive/ subfolder of your Wandrer folder. Nothing is deleted; Cancel puts them back."><input type="checkbox" data-path="organise_exports"><span>Organise my files automatically</span></label><button class="icon" id="btnTrashW" title="Send the archived exports (archive/ subfolder) to the trash" hidden>🗑️</button><button class="icon" id="btnReload" title="Look for new or changed files">🔄</button></h3>
   <div class="dropmsg ok" id="archNote" role="status" hidden></div>
+  <div class="note" id="archKept" hidden></div>
   <div class="drop" id="dropWandrer">Drop your Wandrer <b>.kmz</b> files here (or click to choose them): they are copied into your Wandrer folder, named by date, town and type, never replacing a file</div>
   <div class="blk sub" id="blkExportList" data-fold-label="List of the exports">
   <h3><span class="seg types" id="typeSeg" role="group" aria-label="Type of export"></span><span class="fsum" id="blkSumExports"></span></h3>
@@ -1736,6 +1737,15 @@ function renderOrganise() {
   });
   $("#btnTrashW").hidden = !ST.archive_count;
   $("#btnTrashS").hidden = !ST.squadrats_unused;
+  const k = ST.organise_kept || 0, kn = $("#archKept");      // exports put back with Cancel: shown, and freed on demand
+  kn.hidden = !k || !S.organise_exports || !!moved.length;
+  if (!kn.hidden) {
+    kn.innerHTML = `${k} export${k > 1 ? "s" : ""} put back with Cancel ${k > 1 ? "are" : "is"} kept out of the archive. <button class="small" id="archForget">Archive ${k > 1 ? "them" : "it"} again when covered</button>`;
+    $("#archForget").onclick = async () => {
+      try { await api("/api/archive", {action: "forget"}); await api("/api/scan", {}); } catch (e) { kn.textContent = e.message; return; }
+      await refresh();
+    };
+  }
 }
 async function trash(kind) {
   const what = kind === "wandrer" ? "archived Wandrer exports" : "Squadrats files that are not used";

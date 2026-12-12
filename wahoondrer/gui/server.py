@@ -74,6 +74,7 @@ def state(s):
             "squadrats": sq, "squadrats_used": chosen["name"] if chosen else "",
             "dev_copy": update.current() is None,
             "archived": organise.last(), "archive_count": len(organise.archived_exports(s["folders"]["wandrer"])),
+            "organise_kept": organise.kept_count(s["folders"]["wandrer"], s.get("organise_keep") or []),
             "squadrats_unused": len(organise.unused_squadrats(sq, s["squadrats"]["file"])),
             "scan": SCANNER.status(), "job": JOB.snapshot(0), "env": jobs.check_environment(),
             "garmin_missing": jobs.garmin_missing(s) if s.get("device") == "garmin" else [],
@@ -415,13 +416,19 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get("action") == "ok":
                     organise.dismiss()
                     return self._send(200, {"ok": True})
-                back = organise.undo()
                 s = settings.load()
-                s["organise_keep"] = sorted(set(s.get("organise_keep") or []) | set(back))   # not moved again
+                if body.get("action") == "forget":    # the exports put back with Cancel may be archived again
+                    s["organise_keep"] = []
+                    settings.save(s)
+                    return self._send(200, {"ok": True})
+                back = organise.undo()
+                keep = list(s.get("organise_keep") or [])
+                keep += [b for b in back if b not in keep]  # not moved again by that export (a newer one may)
+                s["organise_keep"] = keep
                 if body.get("action") == "never":
                     s["organise_exports"] = False
                 settings.save(s)
-                return self._send(200, {"back": back})
+                return self._send(200, {"back": [b["name"] for b in back]})
             if path == "/api/trash":                  # 🗑️: the archived Wandrer exports or the unused Squadrats files
                 s = settings.load()
                 cand = organise.archived_exports(s["folders"]["wandrer"]) if body.get("kind") == "wandrer" else \

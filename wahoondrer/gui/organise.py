@@ -52,16 +52,25 @@ def _free(folder, name):
     return out
 
 
-def archive_covered(folder, infos, keep=()):
-    """Move the covered exports of `folder` to folder/archive/, except the file names in `keep` (put back by the
-    user with Cancel: never moved again). Returns the moves (kept for undo())."""
+def kept(old, new, keep):
+    """True when the user put `old` back with Cancel after `new` had archived it: {"name", "by"} in `keep`. A newer
+    export that covers it later archives it as usual. A plain name (kept by an earlier version) keeps it always."""
     from .scan import export_file_name
-    keep = set(keep)
+    names = {old["name"]}
+    if old.get("timestamp"):   # also under its name before its town was added to it (scan.add_town)
+        names.add(export_file_name(old.get("timestamp"), "", old.get("activity"), os.path.splitext(old["name"])[1]))
+    for e in keep:
+        if isinstance(e, str) and e in names:
+            return True
+        if isinstance(e, dict) and e.get("name") in names and e.get("by") == new["name"]:
+            return True
+    return False
 
-    def kept(o):           # also under its name before its town was added to it (scan.add_town)
-        townless = export_file_name(o.get("timestamp"), "", o.get("activity"), os.path.splitext(o["name"])[1])
-        return o["name"] in keep or (bool(o.get("timestamp")) and townless in keep)
-    pairs = [(o, n) for o, n in covered(infos) if not kept(o)]
+
+def archive_covered(folder, infos, keep=()):
+    """Move the covered exports of `folder` to folder/archive/, except those put back by the user with Cancel
+    (`keep`, see kept()). Returns the moves (kept for undo())."""
+    pairs = [(o, n) for o, n in covered(infos) if not kept(o, n, keep)]
     moved = []
     if pairs:
         dest = os.path.join(folder, ARCHIVE)
@@ -90,15 +99,24 @@ def dismiss():
 
 
 def undo():
-    """Put the files of the last move back. Returns their names."""
+    """Put the files of the last move back. Returns [{"name", "by"}]: each file and the export that had archived it."""
     with _lock:
         moved, _last["moved"] = _last["moved"], []
     back = []
     for m in moved:
         if os.path.isfile(m["to"]) and not os.path.exists(m["from"]):
             shutil.move(m["to"], m["from"])
-            back.append(m["name"])
+            back.append({"name": m["name"], "by": m["by"]})
     return back
+
+
+def kept_count(folder, keep):
+    """How many exports of `folder` the user keeps out of the archive (put back with Cancel)."""
+    try:
+        here = set(os.listdir(os.path.expanduser(folder or "")))
+    except OSError:
+        return 0
+    return len({e if isinstance(e, str) else e.get("name") for e in keep} & here)
 
 
 # ------------------------------------------------------------------ the trash

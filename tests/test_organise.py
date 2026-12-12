@@ -38,13 +38,27 @@ class CoverTest(unittest.TestCase):
             self.assertEqual([m["name"] for m in moved], ["old.kmz"])
             self.assertTrue(os.path.isfile(os.path.join(d, "archive", "old.kmz")))
             self.assertEqual([f["name"] for f in organise.archived_exports(d)], ["old.kmz"])
-            self.assertEqual(organise.undo(), ["old.kmz"])
+            self.assertEqual(organise.undo(), [{"name": "old.kmz", "by": "new.kmz"}])
             self.assertTrue(os.path.isfile(paths[0]))
             self.assertEqual(organise.last(), [])
             self.assertEqual(organise.archive_covered(d, [old, new], keep=["old.kmz"]), [])   # put back: stays
             townless = "wandrer-2026-11-01-foot.kmz"                    # put back, then renamed with its town
             self.assertEqual(organise.archive_covered(d, [dict(old, timestamp="20261101-10:00:00"),
                                                           dict(new, timestamp="20261120-10:00:00")], keep=[townless]), [])
+
+    def test_put_back_only_against_the_export_that_archived_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = [os.path.join(d, n) for n in ("old.kmz", "new.kmz", "newer.kmz")]
+            for p in paths:
+                open(p, "w").close()
+            old, new, newer = (dict(exp(n, t), path=p) for n, t, p in
+                               zip(("old.kmz", "new.kmz", "newer.kmz"), ("20261101", "20261120", "20261211"), paths))
+            keep = [{"name": "old.kmz", "by": "new.kmz"}]                 # Cancel after new.kmz had archived it
+            self.assertEqual(organise.archive_covered(d, [old, new], keep=keep), [])
+            moved = organise.archive_covered(d, [old, new, newer], keep=keep)   # a newer export covers it: archived
+            self.assertIn(("old.kmz", "newer.kmz"), [(m["name"], m["by"]) for m in moved])
+            self.assertEqual(organise.kept_count(d, keep + ["gone.kmz"]), 0)     # old.kmz is no longer in the folder
+            self.assertEqual(organise.kept_count(d, [{"name": "new.kmz", "by": "x"}, "newer.kmz"]), 1)   # new.kmz archived too
 
     def test_unused_squadrats(self):
         files = [{"name": n} for n in ("sq-11-15.kml", "sq-11-01.kml", "sq-10-23.kml")]

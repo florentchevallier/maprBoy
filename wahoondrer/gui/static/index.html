@@ -153,6 +153,7 @@ pre#log{background:var(--code);color:var(--codeink);border-radius:10px;padding:1
 @keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
 .drop{border:2px dashed var(--line);border-radius:10px;padding:12px;text-align:center;color:var(--mute);font-size:13.5px;margin:10px 0 0;cursor:pointer}
 .dropmsg{margin:6px 0 0;padding:6px 10px;border-radius:8px;font-size:13px;border:1px solid}
+body.filedrag::after{content:"Drop your files anywhere: Wandrer .kmz, Squadrats .kml or GPX tracks";position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:3000;padding:10px 18px;border-radius:10px;background:#1f2a44;color:#fff;font-size:15px;pointer-events:none;box-shadow:0 4px 16px #0004}
 .dropmsg.ok{background:#e9f6ec;border-color:#9fd3ab;color:#14612b}
 .dropmsg.dup{background:#fff6dc;border-color:#e8cc6b;color:#5c4500}
 .dropmsg.bad{background:#fdecea;border-color:#efaaa3;color:#8f1d1d}
@@ -1290,35 +1291,44 @@ async function onFolderChanged(key) {
 }
 
 // ---------- drag and drop
-function setupDrop(el, kind) {
+// Every dropped file goes where it belongs, wherever it was dropped on the page: a Wandrer .kmz to the Wandrer folder,
+// a Squadrats .kml to the Squadrats folder (the server tells them apart by their content), a .gpx to the tracks of
+// the map. The messages go under `el` (the drop zone used; the Wandrer one for a drop elsewhere on the page).
+async function routeFiles(files, el) {
+  el = el || $("#dropWandrer");
+  const gpx = files.filter(f => /\.gpx$/i.test(f.name)), exp = files.filter(f => /\.km[lz]$/i.test(f.name));
+  const done = files.filter(f => !gpx.includes(f) && !exp.includes(f))
+    .map(f => ["bad", `${f.name} not taken: only Wandrer .kmz, Squadrats .kml and .gpx files can be dropped.`]);
+  if (gpx.length) { loadGpx(gpx); done.push(["ok", `${gpx.length} GPX track${gpx.length === 1 ? "" : "s"} added to the map.`]); }
+  const label = el.dataset.label;
+  let n = 0;
+  for (const f of exp) {
+    if (label !== undefined) el.textContent = `Sending ${++n}/${exp.length}: ${f.name}…`;
+    try {
+      const r = await fetch(`/api/upload?name=${encodeURIComponent(f.name)}`, {method: "POST", headers: {"X-Wahoondrer": "1"}, body: f});
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      const where = j.kind === "squadrats" ? "Squadrats" : "Wandrer";
+      done.push(j.already ? ["dup", `Import cancelled for ${f.name}: the same file is already in your ${where} folder (${j.saved}).`]
+                          : ["ok", `${f.name} copied into your ${where} folder as ${j.saved}.`]);
+    } catch (e) { done.push(["bad", `${f.name} not copied: ${e.message}`]); }
+  }
+  if (label !== undefined) el.innerHTML = label;
+  let box = el.nextElementSibling;
+  if (!box || !box.classList.contains("dropmsgs")) { box = document.createElement("div"); box.className = "dropmsgs"; el.after(box); }
+  box.innerHTML = done.map(([k, t]) => `<div class="dropmsg ${k}" role="status">${esc(t)}</div>`).join("");
+  if (exp.length) { await refresh(); await rescan(); }
+  return done;
+}
+function setupDrop(el) {
   const pick = $("#filePick");
-  const send = async files => {
-    if (!S.folders[kind === "wandrer" ? "wandrer" : "squadrats"]) { $("#runMsg").textContent = "Set up your folders first (⚙ at the top)."; return; }
-    let n = 0; const done = [];
-    for (const f of files) {
-      el.textContent = `Sending ${++n}/${files.length}: ${f.name}…`;
-      try {
-        const r = await fetch(`/api/upload?kind=${kind}&name=${encodeURIComponent(f.name)}`, {method: "POST", headers: {"X-Wahoondrer": "1"}, body: f});
-        const j = await r.json(); if (!r.ok) throw new Error(j.error);
-        done.push(j.already ? ["dup", `Import cancelled for ${f.name}: the same file is already in your folder (${j.saved}).`]
-                            : ["ok", `${f.name} copied into your folder as ${j.saved}.`]);
-      } catch (e) { done.push(["bad", `${f.name} not copied: ${e.message}`]); }
-    }
-    el.innerHTML = el.dataset.label;
-    let box = el.nextElementSibling;
-    if (!box || !box.classList.contains("dropmsgs")) { box = document.createElement("div"); box.className = "dropmsgs"; el.after(box); }
-    box.innerHTML = done.map(([k, t]) => `<div class="dropmsg ${k}" role="status">${esc(t)}</div>`).join("");
-    await refresh(); await rescan();
-    return done;
-  };
-  el._send = send;
+  el._send = files => routeFiles(files, el);
   el.dataset.label = el.innerHTML;
   el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("over"); });
   el.addEventListener("dragleave", () => el.classList.remove("over"));
-  el.addEventListener("drop", e => { e.preventDefault(); el.classList.remove("over"); send([...e.dataTransfer.files]); });
-  el.addEventListener("click", () => { pick.accept = kind === "wandrer" ? ".kmz,.kml" : ".kml"; pick.onchange = () => { send([...pick.files]); pick.value = ""; }; pick.click(); });
+  el.addEventListener("drop", e => { e.preventDefault(); el.classList.remove("over"); el._send([...e.dataTransfer.files]); });
+  el.addEventListener("click", () => { pick.accept = ".kmz,.kml,.gpx"; pick.onchange = () => { el._send([...pick.files]); pick.value = ""; }; pick.click(); });
 }
-setupDrop($("#dropWandrer"), "wandrer"); setupDrop($("#dropSquadrats"), "squadrats");
+setupDrop($("#dropWandrer")); setupDrop($("#dropSquadrats"));
 // the small "Drop ... export" button of a folded section: the same sending as the big drop zone inside it; the
 // outcome is said on the button, and the section opens when a file could not be copied (its message is there)
 function setupMiniDrop(el, big, sec) {
@@ -1335,7 +1345,7 @@ function setupMiniDrop(el, big, sec) {
   el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("over"); });
   el.addEventListener("dragleave", () => el.classList.remove("over"));
   el.addEventListener("drop", e => { e.preventDefault(); el.classList.remove("over"); go([...e.dataTransfer.files]); });
-  el.addEventListener("click", () => { pick.accept = sec === "wandrer" ? ".kmz,.kml" : ".kml"; pick.onchange = () => { go([...pick.files]); pick.value = ""; }; pick.click(); });
+  el.addEventListener("click", () => { pick.accept = ".kmz,.kml,.gpx"; pick.onchange = () => { go([...pick.files]); pick.value = ""; }; pick.click(); });
 }
 setupMiniDrop($("#dropWandrerMini"), $("#dropWandrer"), "wandrer"); setupMiniDrop($("#dropSquadratsMini"), $("#dropSquadrats"), "squadrats");
 
@@ -1417,7 +1427,7 @@ function gpxNote(head = "", bad = []) {          // what the tracks set, under t
     m.classList.remove("dropover"); if (off()) return;
     e.preventDefault();
     const fs = [...e.dataTransfer.files]; if (!fs.length) return;
-    if (fs.some(f => /\.gpx$/i.test(f.name))) loadGpx(fs); else $("#locNote").textContent = "Only GPX files can be dropped on the map.";
+    if (fs.every(f => /\.gpx$/i.test(f.name))) loadGpx(fs); else routeFiles(fs);   // exports too: to their folders
   });
 })();
 $("#gpxClear").onclick = () => { gpxTracks = []; drawGpx(); $("#locNote").textContent = ""; };   // the area stays; dropping the files again brings them back
@@ -1426,7 +1436,22 @@ $("#mapReset").onclick = () => {                  // every tile or area chosen g
   const a = area(); delete a.box; a.mode = "manual"; S.tiles = [];
   scheduleSave(false); renderDerived(); drawMapLayers();
 };
-window.addEventListener("dragover", e => e.preventDefault()); window.addEventListener("drop", e => e.preventDefault());
+// files dropped anywhere else on the page: the same as on a drop zone (routeFiles); a banner says so while dragging
+(() => {
+  let depth = 0;
+  const files = e => [...(e.dataTransfer && e.dataTransfer.types || [])].includes("Files");
+  const show = on => document.body.classList.toggle("filedrag", on);
+  window.addEventListener("dragenter", e => { if (files(e)) { depth++; show(true); } });
+  window.addEventListener("dragleave", e => { if (files(e) && --depth <= 0) { depth = 0; show(false); } });
+  window.addEventListener("dragover", e => e.preventDefault());
+  window.addEventListener("drop", e => {
+    depth = 0; show(false);
+    if (e.defaultPrevented) return;                // taken by a drop zone or the map
+    e.preventDefault();
+    const fs = [...e.dataTransfer.files];
+    if (fs.length) { routeFiles(fs); setFolded("sec:wandrer", false); applyFolds(true); }   // the messages are in Wandrer
+  });
+})();
 
 // ---------- where the OSM data lives (WMC insists on ~/wahooMapsCreatorData: we make that a link)
 async function renderOsm() {

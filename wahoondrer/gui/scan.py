@@ -12,6 +12,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 
 from wahoondrer import home
 from wahoondrer.kmz import read_export
@@ -325,6 +326,31 @@ def name_dropped_export(path, geocode):
 
 
 # --------------------------------------------------------------- others
+def export_kind(path):
+    """"wandrer", "squadrats" or None, from the start of the file (the first .kml of a .kmz): a Wandrer export is
+    named "Wandrer Export ..." in its document, a Squadrats export has a placemark named "squadrats". The name of
+    the file does not count: a Squadrats file renamed by hand was taken for a Wandrer export (December 2026)."""
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                kml = next((n for n in z.namelist() if n.lower().endswith(".kml")), None)
+                if not kml:
+                    return None
+                with z.open(kml) as f:
+                    head = f.read(8192)
+        else:
+            with open(path, "rb") as f:
+                head = f.read(8192)
+    except (OSError, zipfile.BadZipFile):
+        return None
+    text = head.decode("utf-8", "replace").lower()
+    if "<name>wandrer export" in text:
+        return "wandrer"
+    if "<name>squadrats</name>" in text:
+        return "squadrats"
+    return None
+
+
 def squadrats_files(folder):
     """Squadrats KML files, most recent first (date in the name, else file date)."""
     out = []

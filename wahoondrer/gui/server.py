@@ -3,6 +3,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -10,7 +11,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from .. import contour, devcopy, gztiles, ondevice, poi_config, update
+from .. import contour, devcopy, gztiles, home, ondevice, poi_config, update
 from ..garmin import device as garmin_device
 from . import jobs, native, organise, regions, scan, settings
 
@@ -599,25 +600,19 @@ class Handler(BaseHTTPRequestHandler):
         return cmds
 
     def _upload(self, q):
-        """Drag-and-drop: the page sends each dropped file as the raw request body."""
+        """Drag-and-drop: the page sends each dropped file as the raw request body. The file goes to the folder of
+        what it is (scan.export_kind: a Wandrer or a Squadrats export), wherever it was dropped on the page."""
         s = settings.load()
-        kind = q.get("kind", [""])[0]
-        if kind not in ("wandrer", "squadrats"):
-            raise ValueError("Unknown upload type.")
-        folder = os.path.expanduser(s["folders"][kind] or "")
-        if not folder:
-            raise ValueError("Choose or create the folder first.")
         name = os.path.basename(q.get("name", [""])[0].replace("\\", "/"))
-        ok_ext = (".kmz", ".kml") if kind == "wandrer" else (".kml",)
-        if not name or name.startswith(".") or not name.lower().endswith(ok_ext):
-            raise ValueError(f"Only {' / '.join(ok_ext)} files are accepted (got '{name}').")
+        if not name or name.startswith(".") or not name.lower().endswith((".kmz", ".kml")):
+            raise ValueError(f"Only Wandrer .kmz and Squadrats .kml files are accepted (got '{name}').")
         size = int(self.headers.get("Content-Length") or 0)
         if size <= 0 or size > MAX_UPLOAD:
             raise ValueError("Empty or too large file.")
-        os.makedirs(folder, exist_ok=True)
-        # received under a hidden name (never listed), then named and moved: an existing file is never replaced
+        os.makedirs(home.app_home(), exist_ok=True)
+        # received under a hidden name in state/, then recognised, named and moved: an existing file is never replaced
         ext = os.path.splitext(name)[1].lower()
-        part, left = os.path.join(folder, f".upload-{os.getpid()}-{threading.get_ident()}{ext}"), size
+        part, left = home.path(f".upload-{os.getpid()}-{threading.get_ident()}{ext}"), size
         try:
             with open(part, "wb") as f:
                 while left > 0:
@@ -628,17 +623,27 @@ class Handler(BaseHTTPRequestHandler):
                     left -= len(chunk)
             if left:
                 raise ValueError("Upload interrupted.")
+            kind = scan.export_kind(part)
+            if kind is None:
+                raise ValueError("This is neither a Wandrer export nor a Squadrats export.")
+            folder = os.path.expanduser(s["folders"][kind] or "")
+            if not folder:
+                raise ValueError(f"Choose or create your {kind.capitalize()} folder first (⚙ at the top).")
+            os.makedirs(folder, exist_ok=True)
+            ok_ext = (".kmz", ".kml") if kind == "wandrer" else (".kml",)
             same = scan.same_file_in(folder, part, ok_ext)
             if same:
-                return self._send(200, {"saved": same, "already": True})
+                return self._send(200, {"saved": same, "already": True, "kind": kind})
             if kind == "wandrer":
                 name = scan.name_dropped_export(part, s["geocode"]) or name
+            elif name.lower().startswith("wandrer"):      # a Squadrats file renamed by hand: its usual name back
+                name = "squadrats" + name[len("wandrer"):]
             name = scan.free_name(folder, name)
-            os.replace(part, os.path.join(folder, name))
+            shutil.move(part, os.path.join(folder, name))  # state/ may be on another disk than the folder
         finally:
             if os.path.exists(part):
                 os.remove(part)
-        return self._send(200, {"saved": name, "already": False})
+        return self._send(200, {"saved": name, "already": False, "kind": kind})
 
 
 _SERVER = []          # the running server, for "Quit maprBoy"
